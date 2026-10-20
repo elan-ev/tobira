@@ -398,6 +398,35 @@ impl OcClient {
         Ok(out)
     }
 
+    /// Makes Opencast create or update a user reference for the user described by `jwt`.
+    /// Opencast does that for every new JWT it accepts that contains user info,
+    /// so this just sends a request authenticated with `jwt`.
+    /// Fails if Opencast does not associate the request with `username`.
+    pub(crate) async fn create_user_reference(&self, username: &str, jwt: &str) -> Result<()> {
+        let uri = self.sync_node.clone().with_path_and_query("/info/me.json");
+        let req = Request::builder()
+            .uri(&uri)
+            .header(http::header::AUTHORIZATION, format!("Bearer {jwt}"))
+            .body(RequestBody::empty())
+            .expect("bug: failed to build request");
+
+        // 10 secs seem like a reasonable timeout for a small request like info/me.
+        let response = tokio::time::timeout(Duration::from_secs(10), self.http_client.request(req))
+            .await
+            .with_context(|| format!("HTTP request timed out (to '{uri}')"))?
+            .with_context(|| format!("HTTP request failed (to '{uri}')"))?;
+
+        let (info, _) = self.deserialize_response::<InfoMeResponse>(response, &uri).await?;
+        anyhow::ensure!(
+            info.user.username == username,
+            "Opencast associated the request with user '{}' instead of '{username}'. \
+                Most likely, it did not accept the JWT. Check the JWT configuration of Opencast.",
+            info.user.username,
+        );
+
+        Ok(())
+    }
+
     fn authed_req_builder(&self, node: &HttpHost, path_and_query: &str) -> (request::Builder, Uri) {
         let uri = Uri::builder()
             .scheme(node.scheme.clone())
@@ -513,6 +542,8 @@ pub(crate) struct InfoMeResponse {
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct InfoMeUser {
+    // Opencast omits the name for users without one, e.g. the anonymous user.
+    #[serde(default)]
     pub(crate) name: String,
     pub(crate) username: String,
     pub(crate) email: Option<String>,
