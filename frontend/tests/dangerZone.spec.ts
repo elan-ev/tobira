@@ -27,6 +27,10 @@ for (const realmType of realmTypes) {
                 await expect(page).toHaveURL(`/@${userid}`);
             }
 
+            // Wait for new page to be loaded
+            await expect(page.getByRole("heading", { level: 1, name: parentPageName, exact: true }))
+                .toBeVisible();
+
             await page.getByRole("link", { name: "Page settings" }).click();
         });
 
@@ -43,7 +47,8 @@ for (const realmType of realmTypes) {
                 await test.step("Links are updated", async () => {
                     const testLink = async (linkName: string, heading: string) => {
                         await page.getByRole("link", { name: linkName }).first().click();
-                        await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+                        await expect(page.getByRole("heading", { name: heading, exact: true }))
+                            .toBeVisible();
                     };
 
                     await testLink("Go to page", "Far side");
