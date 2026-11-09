@@ -20,7 +20,7 @@ import { TranslationKey } from "../i18n";
 
 export type ShortcutProps = {
     keys: string,
-    translation: TranslationKey | { key: TranslationKey; options?: Record<string, unknown> };
+    translation: TranslationKey | { key: TranslationKey; options: Record<string, unknown> };
 }
 
 export const SHORTCUTS = {
