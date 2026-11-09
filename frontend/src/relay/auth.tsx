@@ -4,7 +4,7 @@ import { bug, match } from "@opencast/appkit";
 
 import CONFIG from "../config";
 import { authJwtQuery, JwtService } from "./__generated__/authJwtQuery.graphql";
-import { FormEvent, PropsWithChildren } from "react";
+import { SubmitEvent, PropsWithChildren } from "react";
 import { Link } from "../router";
 import { LinkButton } from "../ui/LinkButton";
 import { fetchQuery } from ".";
@@ -71,7 +71,7 @@ export const ExternalLink = React.forwardRef<HTMLButtonElement, ExternalLinkProp
 
     const redirect = new URL("/redirect/get", target);
 
-    const onSubmit = async (event: FormEvent) => {
+    const onSubmit = async (event: SubmitEvent) => {
         event.preventDefault();
         const form = event.target as HTMLFormElement & { jwt: HTMLInputElement };
         form.jwt.value = await getJwt(service, "event" in rest ? { event: rest.event } : undefined);
