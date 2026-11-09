@@ -1,4 +1,4 @@
-import React, { MutableRefObject, ReactNode, useEffect, useId, useRef, useState } from "react";
+import React, { RefObject, ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { graphql, useFragment, useMutation } from "react-relay";
 import type { Disposable } from "relay-runtime";
@@ -171,7 +171,7 @@ const Upload: React.FC<Props> = ({ uploadQueryData, seriesUrlParamSet }) => {
 
 
 type CancelButtonProps = {
-    abortController: MutableRefObject<AbortController>;
+    abortController: RefObject<AbortController>;
 };
 
 const CancelButton: React.FC<CancelButtonProps> = ({ abortController }) => {
@@ -422,7 +422,7 @@ const onProgress = (
     history: ProgressHistory,
     uploadState: UploadState,
     setUploadState: (state: UploadState) => void,
-    abortController: MutableRefObject<AbortController>,
+    abortController: RefObject<AbortController>,
 ) => {
     const now = Date.now();
 
@@ -642,10 +642,10 @@ type UploadState =
     { state: "starting" }
     // Uploading the actual tracks, usually takes by far the longest.
     | { state: "uploading-tracks"; progress: Progress; secondsLeft: number | null;
-        abortController: MutableRefObject<AbortController>; }
+        abortController: RefObject<AbortController>; }
     // Tracks have been uploaded, but the user still has to save the metadata to finish the upload.
     | { state: "waiting-for-metadata"; mediaPackage: string;
-        abortController: MutableRefObject<AbortController>; }
+        abortController: RefObject<AbortController>; }
     // After the tracks have been uploaded, just adding metadata, ACL and then ingesting.
     | { state: "finishing" }
     // The upload is completely done
@@ -1229,7 +1229,7 @@ const startUpload = async (
     setUploadState: (state: UploadState) => void,
     onProgress: (progress: Progress) => void,
     onDone: (mediaPackage: string) => void,
-    abortController: MutableRefObject<AbortController>,
+    abortController: RefObject<AbortController>,
 ) => {
     try {
         setUploadState({ state: "starting" });
@@ -1269,7 +1269,7 @@ const uploadTracks = async (
     mediaPackage: string,
     tracks: Track[],
     onProgress: (progress: number) => void,
-    abortController: MutableRefObject<AbortController>,
+    abortController: RefObject<AbortController>,
     setUploadState: (state: UploadState) => void,
 ): Promise<string> => {
     const totalBytes = tracks.map(t => t.file.size).reduce((a, b) => a + b, 0);

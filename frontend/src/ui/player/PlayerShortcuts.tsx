@@ -118,7 +118,7 @@ export const SHORTCUT_ACTIONS = {
 } satisfies Record<PlayerAction, PlayerShortcuts>;
 
 
-export const usePlayerShortcuts = (activePlayer: React.MutableRefObject<Paella | null>) => {
+export const usePlayerShortcuts = (activePlayer: React.RefObject<Paella | null>) => {
     // Since SHORTCUTS.player is static, the loop always iterates over
     // the same unchanging array and disabling the hook rule is safe.
     /* eslint-disable react-hooks/rules-of-hooks */
