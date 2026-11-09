@@ -17,4 +17,5 @@ module.exports = {
         "PlaylistEntryId": "string",
     },
     schemaExtensions: [APP_PATH],
+    noSourceControl: true,
 };
