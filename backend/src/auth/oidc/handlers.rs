@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
+use aws_lc_rs::digest;
 use cookie::Cookie;
 use hyper::{Request, StatusCode, body::Incoming, header};
 use secrecy::ExposeSecret;
@@ -13,7 +13,7 @@ use crate::{
     prelude::*,
     util::{ByteBody, FullBodyExt, ResponseExt, gen_random_bytes_crypto},
 };
-use super::{callback_url, query_params, idp::{self, DiscoveryInfo}};
+use super::{base64url, callback_url, query_params, idp::{self, DiscoveryInfo}};
 
 
 /// Fetches the discovery info, returning a redirect to the error page on failure.
@@ -36,19 +36,25 @@ pub(crate) async fn handle_login(
 
     let discover_info = discover(ctx).await?;
 
-    let state = BASE64_URL_SAFE_NO_PAD.encode(gen_random_bytes_crypto::<16>().expose_secret());
+    let login_state = LoginState::generate();
     let target = discover_info.authorization_endpoint(&[
         ("response_type", "code"),
         ("client_id", config.unwrap_client_id()),
         ("redirect_uri", &callback_url(ctx).to_string()),
         ("scope", &config.scope),
-        ("state", &state),
+        ("state", &login_state.state),
+        ("nonce", &login_state.nonce),
+        ("code_challenge", &login_state.code_challenge()),
+        ("code_challenge_method", "S256"),
     ]);
 
     Response::builder()
         .status(StatusCode::FOUND)
         .header(header::LOCATION, target.to_string())
-        .header(header::SET_COOKIE, state_cookie_set(&state).to_string())
+        .header(
+            header::SET_COOKIE,
+            state_cookie_set(&login_state.to_cookie_value()).to_string(),
+        )
         .body(ByteBody::empty())
         .unwrap()
         .pipe(Ok)
@@ -87,24 +93,24 @@ pub(crate) async fn handle_callback(
     let state_param = params.get("state")
         .map(|s| s.trim())
         .filter(|s| !s.is_empty());
-    let state_cookie = all_cookies_of(req.headers())
+    let login_state = all_cookies_of(req.headers())
         .find(|c| c.name() == STATE_COOKIE)
-        .map(|c| c.value().to_owned());
-    match (state_param, state_cookie) {
+        .and_then(|c| LoginState::from_cookie_value(c.value()));
+    let login_state = match (state_param, login_state) {
         (None, _) => {
             debug!("OIDC error in '/~oidc/callback': state parameter not set");
             return Err(redirect_to_error_page_custom("tobira:state_missing"));
         }
         (_, None) => {
-            debug!("OIDC error in '/~oidc/callback': state cookie not set");
+            debug!("OIDC error in '/~oidc/callback': state cookie not set or malformed");
             return Err(redirect_to_error_page_custom("tobira:state_missing"));
         }
-        (Some(param), Some(cookie)) if param != cookie => {
+        (Some(param), Some(login_state)) if param != login_state.state => {
             debug!("OIDC error in '/~oidc/callback': state mismatch between cookie and param");
             return Err(redirect_to_error_page_custom("tobira:state_mismatch"));
         }
-        (Some(_), Some(_)) => {} // All good
-    }
+        (Some(_), Some(login_state)) => login_state, // All good
+    };
 
     // Get code from request
     let Some(code) = params.get("code").map(|s| s.trim()).filter(|s| !s.is_empty()) else {
@@ -116,7 +122,13 @@ pub(crate) async fn handle_callback(
 
     // ----- Talk to IdP directly ---------------------------------------------------------------
     let discover_info = discover(ctx).await?;
-    let user = idp::fetch_token(code, &discover_info, ctx).await.map_err(|e| {
+    let user = idp::fetch_token(
+        code,
+        &login_state.code_verifier,
+        &login_state.nonce,
+        &discover_info,
+        ctx,
+    ).await.map_err(|e| {
         debug!("failed to do fetch OIDC token: {e:?}");
         redirect_to_error_page_custom("tobira:token_exchange_failed")
     })?;
@@ -134,6 +146,62 @@ pub(crate) async fn handle_callback(
         .pipe(Ok)
 }
 
+
+
+/// Random values generated when a login is started. They are stored in a cookie
+/// and checked when the user comes back to the callback route.
+struct LoginState {
+    /// Sent to the IdP, which passes it back as query parameter to the callback.
+    state: String,
+
+    /// Sent to the IdP, which passes it back inside the ID token.
+    nonce: String,
+
+    /// PKCE: at first, only its hash (the "code challenge") is sent to the IdP.
+    /// The value itself is sent later, when exchanging the code for tokens.
+    code_verifier: String,
+}
+
+impl LoginState {
+    fn generate() -> Self {
+        fn random<const N: usize>() -> String {
+            base64url(gen_random_bytes_crypto::<N>().expose_secret())
+        }
+
+        Self {
+            state: random::<16>(),
+            nonce: random::<16>(),
+            // RFC 7636 demands 43 to 128 characters: 32 bytes are 43 in base64.
+            code_verifier: random::<32>(),
+        }
+    }
+
+    /// The PKCE code challenge for the method `S256`.
+    fn code_challenge(&self) -> String {
+        let hash = digest::digest(&digest::SHA256, self.code_verifier.as_bytes());
+        base64url(hash)
+    }
+
+    /// All values are base64url encoded, so `.` is a safe separator.
+    fn to_cookie_value(&self) -> String {
+        format!("{}.{}.{}", self.state, self.nonce, self.code_verifier)
+    }
+
+    fn from_cookie_value(value: &str) -> Option<Self> {
+        let mut parts = value.split('.').map(|s| s.to_owned());
+        let out = Self {
+            state: parts.next()?,
+            nonce: parts.next()?,
+            code_verifier: parts.next()?,
+        };
+
+        let valid = parts.next().is_none()
+            && !out.state.is_empty()
+            && !out.nonce.is_empty()
+            && !out.code_verifier.is_empty();
+        valid.then_some(out)
+    }
+}
 
 
 const STATE_COOKIE: &str = "tobira-oidc-state";

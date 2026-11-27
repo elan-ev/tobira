@@ -15,9 +15,12 @@ use super::{OidcConfig, query_params, callback_url};
 
 
 
-/// Exchange the `code` for tokens.
+/// Exchange the `code` for tokens. `code_verifier` (PKCE) and `nonce` are the
+/// values generated when the login was started.
 pub(super) async fn fetch_token(
     code: &str,
+    code_verifier: &str,
+    nonce: &str,
     discover_info: &DiscoveryInfo,
     ctx: &Context,
 ) -> Result<User> {
@@ -28,6 +31,7 @@ pub(super) async fn fetch_token(
         ("client_id", config.unwrap_client_id()),
         ("client_secret", config.unwrap_client_secret().expose_secret()),
         ("redirect_uri", &callback_url(ctx).to_string()),
+        ("code_verifier", code_verifier),
     ]);
     let req = Request::builder()
         .method(Method::POST)
@@ -56,7 +60,7 @@ pub(super) async fn fetch_token(
     let keys = discover_info.fetch_jwks(ctx).await?;
     let payload = body.id_token.decode::<(), IdTokenPayload, _>(
         keys.as_slice(),
-        &IdTokenValidator::new(config),
+        &IdTokenValidator::new(config, nonce),
         |_header, payload| payload.extra_fields,
     ).await?;
 
@@ -82,6 +86,7 @@ struct IdTokenPayload {
     sub: String,
     aud: MaybeArray<String>,
     azp: Option<String>,
+    nonce: Option<String>,
 
     // User info
     name: Option<String>,
@@ -112,14 +117,18 @@ struct IdTokenValidator<'a> {
     basic: jwtea::BasicValidator,
     client_id: &'a str,
     issuer_url: &'a HttpUrl,
+
+    /// The nonce we sent to the IdP when starting the login.
+    nonce: &'a str,
 }
 
 impl<'a> IdTokenValidator<'a> {
-    fn new(config: &'a OidcConfig) -> Self {
+    fn new(config: &'a OidcConfig, nonce: &'a str) -> Self {
         Self {
             basic: jwtea::BasicValidator { allowed_clock_skew: 10 },
             client_id: config.unwrap_client_id(),
             issuer_url: config.unwrap_issuer_url(),
+            nonce,
         }
     }
 }
@@ -139,6 +148,9 @@ impl<H> jwtea::Validator<H, IdTokenPayload> for IdTokenValidator<'_> {
         }
         if payload.extra_fields.iss != self.issuer_url.as_str() {
             return Err(jwtea::Error::ValidationError("'iss' does not match issuer URL".into()));
+        }
+        if payload.extra_fields.nonce.as_deref() != Some(self.nonce) {
+            return Err(jwtea::Error::ValidationError("'nonce' is missing or does not match".into()));
         }
         Ok(())
     }
