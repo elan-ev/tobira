@@ -8,7 +8,7 @@ use hyper::{Request, StatusCode, body::Incoming, header};
 use secrecy::ExposeSecret;
 
 use crate::{
-    auth::{all_cookies_of, create_session_with_cookies},
+    auth::{User, all_cookies_of, create_session_with_cookies},
     http::{Context, Response},
     prelude::*,
     util::{ByteBody, FullBodyExt, ResponseExt, gen_random_bytes_crypto},
@@ -122,7 +122,7 @@ pub(crate) async fn handle_callback(
 
     // ----- Talk to IdP directly ---------------------------------------------------------------
     let discover_info = discover(ctx).await?;
-    let user = idp::fetch_token(
+    let tokens = idp::fetch_token(
         code,
         &login_state.code_verifier,
         &login_state.nonce,
@@ -132,6 +132,27 @@ pub(crate) async fn handle_callback(
         debug!("failed to do fetch OIDC token: {e:?}");
         redirect_to_error_page_custom("tobira:token_exchange_failed")
     })?;
+    let claims = idp::fetch_userinfo(tokens, &discover_info, ctx).await.map_err(|e| {
+        debug!("failed to fetch OIDC userinfo: {e:?}");
+        redirect_to_error_page_custom("tobira:userinfo_failed")
+    })?;
+    trace!("OIDC claims: {claims:#?}");
+
+
+    // ----- Build user from claims -------------------------------------------------------------
+    // TODO: replace by configurable mapping.
+    let merged = claims.merged();
+    let string_claim = |name: &str| merged.get(name)
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_owned());
+    let user = User {
+        username: string_claim("preferred_username").unwrap(),
+        display_name: string_claim("name").unwrap(),
+        email: string_claim("email"),
+        user_role: "TODO".into(),
+        roles: Default::default(),
+        user_realm_handle: None,
+    };
 
     // All worked -> create user session
     let cookie = create_session_with_cookies(user, ctx).await?;

@@ -1501,9 +1501,9 @@ dependencies = [
 
 [[package]]
 name = "jwtea"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a80bd391477c696bb8a324e24b2176ed8efd21aabfbe9d4ec7b09c2b4da50d04"
+checksum = "fb194f7396659fd4e959608a49afc0da9bb46e7dc35a9149b8f117f826c1df24"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",

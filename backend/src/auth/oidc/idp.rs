@@ -1,18 +1,47 @@
 //! Function to talk directly to the IdP.
 
-use hyper::{Method, Request, Uri, body::Incoming, header};
+use hyper::{Method, Request, Uri, body::Incoming, header, http::HeaderValue};
 use jwtea::{Jwks, RawJwt};
 use secrecy::ExposeSecret;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{
-    auth::User,
     http::Context,
     prelude::*,
-    util::{HttpUrl, download_body},
+    util::{ByteBody, FullBodyExt, HttpUrl, download_body},
 };
 use super::{OidcConfig, query_params, callback_url};
 
+
+type JsonMap = serde_json::Map<String, serde_json::Value>;
+
+/// Everything the IdP told us about the user.
+#[derive(Debug)]
+pub(super) struct Claims {
+    /// All claims of the verified ID token.
+    pub(super) id_token: JsonMap,
+
+    /// The response of the userinfo endpoint. Empty if the IdP does not have
+    /// such an endpoint.
+    pub(super) userinfo: JsonMap,
+}
+
+impl Claims {
+    /// Returns the claims of ID token and userinfo combined. If a claim exists
+    /// in both, the one from the ID token is used.
+    pub(super) fn merged(&self) -> JsonMap {
+        let mut out = self.userinfo.clone();
+        out.extend(self.id_token.clone());
+        out
+    }
+}
+
+/// What the token endpoint returned.
+pub(super) struct Tokens {
+    /// All claims of the verified ID token.
+    id_token: JsonMap,
+    access_token: String,
+}
 
 
 /// Exchange the `code` for tokens. `code_verifier` (PKCE) and `nonce` are the
@@ -23,7 +52,7 @@ pub(super) async fn fetch_token(
     nonce: &str,
     discover_info: &DiscoveryInfo,
     ctx: &Context,
-) -> Result<User> {
+) -> Result<Tokens> {
     let config = &ctx.config.auth.src.oidc;
     let body = query_params([
         ("grant_type", "authorization_code"),
@@ -43,7 +72,6 @@ pub(super) async fn fetch_token(
     #[derive(Debug, serde::Deserialize)]
     struct TokenEndpointResponse {
         /// Required by OAuth 2.0 spec.
-        #[allow(dead_code)]
         access_token: String,
 
         /// Required by the OIDC spec (assuming we pass `openid` scope), always
@@ -61,43 +89,78 @@ pub(super) async fn fetch_token(
     let payload = body.id_token.decode::<(), IdTokenPayload, _>(
         keys.as_slice(),
         &IdTokenValidator::new(config, nonce),
-        |_header, payload| payload.extra_fields,
+        |_header, payload| payload,
     ).await?;
 
-
-    // TODO: whole bunch of TODOs!
-    let user = User {
-        display_name: payload.name.unwrap().into(),
-        email: payload.email.map(Into::into),
-        username: payload.preferred_username.unwrap().into(),
-        user_role: "TODO".into(),
-        roles: Default::default(),
-        user_realm_handle: None,
+    // Convert all claims back into a JSON object, as that's what we need
+    // later. Serializing this always results in an object.
+    let serde_json::Value::Object(id_token) = serde_json::to_value(&payload)? else {
+        unreachable!("ID token payload did not serialize as object");
     };
 
-    Ok(user)
+    Ok(Tokens { id_token, access_token: body.access_token })
 }
 
+/// Requests more information about the user from the userinfo endpoint and
+/// combines it with the claims of the ID token.
+///
+/// See OIDC spec section 5.3.
+/// https://openid.net/specs/openid-connect-core-1_0-final.html#UserInfo
+pub(super) async fn fetch_userinfo(
+    tokens: Tokens,
+    discover_info: &DiscoveryInfo,
+    ctx: &Context,
+) -> Result<Claims> {
+    let Some(endpoint) = &discover_info.userinfo_endpoint else {
+        trace!("IdP has no userinfo endpoint -> only using claims from ID token");
+        return Ok(Claims { id_token: tokens.id_token, userinfo: JsonMap::new() });
+    };
+
+    // The access token is controlled by the IdP, so it could be anything.
+    let mut auth_header = HeaderValue::try_from(format!("Bearer {}", tokens.access_token))
+        .context("access token cannot be used as header value")?;
+    auth_header.set_sensitive(true);
+    let req = Request::builder()
+        .uri(endpoint.as_str())
+        .header(header::AUTHORIZATION, auth_header)
+        .body(ByteBody::empty())
+        .unwrap();
+
+    trace!(url = %endpoint.as_str(), "fetching OIDC userinfo");
+    let response = ctx.http_client.request(req).await?;
+    let (_parts, userinfo) = download_json::<JsonMap>(response).await
+        .context("failed to fetch userinfo")?;
+
+    // The spec demands that the userinfo must not be used if this is not the
+    // case, as it could be about a different user.
+    if userinfo.get("sub") != tokens.id_token.get("sub") {
+        bail!("'sub' of userinfo is missing or does not match 'sub' of ID token");
+    }
+
+    Ok(Claims { id_token: tokens.id_token, userinfo })
+}
+
+/// The claims of the ID token. The ones we need for validation are explicit
+/// fields, all others end up in `rest`. Serializing this results in the
+/// original set of claims again.
+///
 /// See OIDC spec section 2.
 /// https://openid.net/specs/openid-connect-core-1_0-final.html#IDToken
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 struct IdTokenPayload {
     iss: String,
     sub: String,
     aud: MaybeArray<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     azp: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     nonce: Option<String>,
 
-    // User info
-    name: Option<String>,
-    preferred_username: Option<String>,
-    email: Option<String>,
-
     #[serde(flatten)]
-    rest: serde_json::Map<String, serde_json::Value>,
+    rest: JsonMap,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 #[serde(untagged)]
 enum MaybeArray<T> {
     Single(T),
@@ -152,6 +215,9 @@ impl<H> jwtea::Validator<H, IdTokenPayload> for IdTokenValidator<'_> {
         if payload.extra_fields.nonce.as_deref() != Some(self.nonce) {
             return Err(jwtea::Error::ValidationError("'nonce' is missing or does not match".into()));
         }
+        if payload.extra_fields.sub.is_empty() {
+            return Err(jwtea::Error::ValidationError("'sub' is empty".into()));
+        }
         Ok(())
     }
 }
@@ -178,6 +244,11 @@ pub(super) struct DiscoveryInfo {
     /// > REQUIRED. URL of the OP's JWK Set document, which MUST use the https
     /// > scheme.
     jwks_uri: HttpUrl,
+
+    /// > RECOMMENDED. URL of the OP's UserInfo Endpoint. This URL MUST use the
+    /// > https scheme and MAY contain port, path, and query parameter
+    /// > components.
+    userinfo_endpoint: Option<HttpUrl>,
 }
 
 impl DiscoveryInfo {
@@ -251,4 +322,53 @@ async fn download_json<T: for<'a> Deserialize<'a>>(
         .inspect_err(|_| log_body())?;
 
     Ok((parts, body))
+}
+
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{Claims, IdTokenPayload, JsonMap};
+
+    fn map(v: serde_json::Value) -> JsonMap {
+        v.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn merged_claims() {
+        let claims = Claims {
+            id_token: map(json!({ "sub": "abc", "iss": "https://idp", "name": "From Token" })),
+            userinfo: map(json!({ "sub": "abc", "name": "From Userinfo", "email": "a@b.c" })),
+        };
+
+        assert_eq!(claims.merged(), map(json!({
+            "sub": "abc",
+            "iss": "https://idp",
+            "name": "From Token",
+            "email": "a@b.c",
+        })));
+    }
+
+    #[test]
+    fn id_token_payload_roundtrip() {
+        let check = |json: serde_json::Value| {
+            let payload: jwtea::Payload<IdTokenPayload>
+                = serde_json::from_value(json.clone()).unwrap();
+            assert_eq!(serde_json::to_value(&payload).unwrap(), json);
+        };
+
+        check(json!({ "iss": "https://idp", "sub": "abc", "aud": "tobira" }));
+        check(json!({
+            "iss": "https://idp",
+            "sub": "abc",
+            "aud": ["tobira", "other"],
+            "azp": "tobira",
+            "nonce": "xyz",
+            "exp": 1761837241,
+            "iat": 1761830000,
+            "name": "Peter",
+            "groups": ["a", "b"],
+        }));
+    }
 }
