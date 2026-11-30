@@ -1,4 +1,4 @@
-use std::{borrow::Cow, collections::HashSet, time::Duration};
+use std::{borrow::Cow, collections::HashSet, fmt, time::Duration};
 
 use base64::Engine;
 use cookie::Cookie;
@@ -22,6 +22,7 @@ use crate::{
 
 mod cache;
 mod config;
+mod enrich;
 mod handlers;
 mod mapping;
 pub mod oidc;
@@ -30,7 +31,11 @@ mod session_id;
 mod jwt;
 mod user;
 
-use self::config::CallbackCacheDuration;
+use self::{
+    config::CallbackCacheDuration,
+    enrich::Enrich,
+    mapping::{Mapping, Variables},
+};
 pub(crate) use self::{
     cache::Caches,
     config::{AuthConfig, AuthSource, CallbackUri},
@@ -540,4 +545,44 @@ async fn create_session_with_cookies(
     debug!("Persisted new session for '{}'", user.username);
 
     Ok(session_id.set_cookie(ctx.config.auth.session.duration).into_owned())
+}
+
+
+/// Reason why resolving a user failed.
+#[derive(Debug)]
+pub(crate) enum ResolveUserError {
+    /// Evaluating the mapping failed or resulted in an invalid user.
+    Mapping(anyhow::Error),
+
+    /// An enricher that is configured as required does not know the user.
+    UnknownToEnricher,
+
+    /// An enricher failed, e.g. because it could not reach its data source.
+    EnricherFailed(anyhow::Error),
+}
+
+impl fmt::Display for ResolveUserError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Mapping(e) => write!(f, "could not map data to user: {e:#}"),
+            Self::UnknownToEnricher => f.write_str("user is unknown to a required enricher"),
+            Self::EnricherFailed(e) => write!(f, "enricher failed: {e:#}"),
+        }
+    }
+}
+
+/// Builds a user from the given variables (the data provided by the auth
+/// source): evaluates the `username` expression, runs all enrichers and then
+/// evaluates the rest of the mapping.
+async fn resolve_user(
+    mapping: &Mapping,
+    enrich: &Enrich,
+    mut variables: Variables,
+    ctx: &Context,
+) -> Result<User, ResolveUserError> {
+    let username = mapping.eval_username(&variables).map_err(ResolveUserError::Mapping)?;
+    enrich.run(&username, &mut variables, ctx).await?;
+    let data = mapping.eval_rest(username, variables).map_err(ResolveUserError::Mapping)?;
+    User::from_data(data, &ctx.config.auth)
+        .map_err(|e| ResolveUserError::Mapping(anyhow!("mapping resulted in invalid user: {e}")))
 }

@@ -8,7 +8,10 @@ use hyper::{Request, StatusCode, body::Incoming, header};
 use secrecy::ExposeSecret;
 
 use crate::{
-    auth::{User, all_cookies_of, create_session_with_cookies, mapping::Variables},
+    auth::{
+        ResolveUserError, User, all_cookies_of, resolve_user, create_session_with_cookies,
+        mapping::Variables,
+    },
     http::{Context, Response},
     prelude::*,
     util::{ByteBody, FullBodyExt, ResponseExt, gen_random_bytes_crypto},
@@ -140,9 +143,22 @@ pub(crate) async fn handle_callback(
 
 
     // ----- Build user from claims -------------------------------------------------------------
-    let user = user_from_claims(&claims, ctx).map_err(|e| {
-        warn!("OIDC login failed as claims could not be mapped to user: {e:#}");
-        redirect_to_error_page_custom("tobira:mapping_failed")
+    let user = user_from_claims(&claims, ctx).await.map_err(|e| {
+        let code = match &e {
+            ResolveUserError::Mapping(_) => {
+                warn!("OIDC login failed: {e}");
+                "tobira:mapping_failed"
+            }
+            ResolveUserError::UnknownToEnricher => {
+                debug!("OIDC login failed: {e}");
+                "tobira:unknown_user"
+            }
+            ResolveUserError::EnricherFailed(_) => {
+                error!("OIDC login failed: {e}");
+                "tobira:enrich_failed"
+            }
+        };
+        redirect_to_error_page_custom(code)
     })?;
 
     // All worked -> create user session
@@ -160,19 +176,17 @@ pub(crate) async fn handle_callback(
 
 
 
-/// Builds the user from the given claims as defined by `oidc.mapping`.
-fn user_from_claims(claims: &Claims, ctx: &Context) -> Result<User> {
-    let mapping = ctx.config.auth.src.oidc.unwrap_mapping();
+/// Builds the user from the given claims as defined by `oidc.mapping` and
+/// `oidc.enrich`.
+async fn user_from_claims(claims: &Claims, ctx: &Context) -> Result<User, ResolveUserError> {
+    let config = &ctx.config.auth.src.oidc;
 
     let mut variables = Variables::new();
-    variables.add("claims", claims.merged())?;
-    variables.add("id_token", &claims.id_token)?;
-    variables.add("userinfo", &claims.userinfo)?;
+    variables.add("claims", claims.merged()).map_err(ResolveUserError::Mapping)?;
+    variables.add("id_token", &claims.id_token).map_err(ResolveUserError::Mapping)?;
+    variables.add("userinfo", &claims.userinfo).map_err(ResolveUserError::Mapping)?;
 
-    let username = mapping.eval_username(&variables)?;
-    let data = mapping.eval_rest(username, variables)?;
-    User::from_data(data, &ctx.config.auth)
-        .map_err(|e| anyhow!("mapping resulted in invalid user: {e}"))
+    resolve_user(config.unwrap_mapping(), &config.enrich, variables, ctx).await
 }
 
 

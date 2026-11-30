@@ -1,6 +1,29 @@
-use crate::{http::Context, prelude::*, sync::client::AuthMode};
+use crate::{http::Context, prelude::*, sync::client::{AuthMode, InfoMeResponse}};
 use super::{User, UserData};
 
+
+/// Asks Opencast what it knows about the user with the given username. No
+/// credentials of that user are needed for that: the configured Opencast user
+/// is used. Returns `Ok(None)` if Opencast does not know the user.
+pub(super) async fn lookup_user(username: &str, ctx: &Context) -> Result<Option<InfoMeResponse>> {
+    trace!(username, "Looking up user in Opencast...");
+
+    let mode = AuthMode::Sudo { as_user: username };
+    let Some(info) = ctx.oc_client.info_me(mode).await? else {
+        return Ok(None);
+    };
+
+    // Opencast should never answer with a different user, but if it does, we
+    // must not use that data.
+    if info.user.username != username {
+        bail!(
+            "asked Opencast about user '{username}', but it answered with data about '{}'",
+            info.user.username,
+        );
+    }
+
+    Ok(Some(info))
+}
 
 
 /// Checks the given credentials against Opencast by requesting

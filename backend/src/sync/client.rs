@@ -145,8 +145,9 @@ impl OcClient {
 
     /// Requests `/info/me.json`, authenticating as specified by `mode`.
     ///
-    /// Returns `Ok(None)` if Opencast rejects the authentication or treats the
-    /// request as anonymous. Any other problem is returned as error.
+    /// Returns `Ok(None)` if Opencast rejects the user's credentials
+    /// (`AuthMode::User`), does not know the user (`AuthMode::Sudo`) or treats
+    /// the request as anonymous. Any other problem is returned as error.
     pub(crate) async fn info_me(&self, mode: AuthMode<'_>) -> Result<Option<InfoMeResponse>> {
         let uri = self.sync_node.clone().with_path_and_query("/info/me.json");
         let builder = Request::builder().uri(&uri);
@@ -158,6 +159,14 @@ impl OcClient {
                 http::header::AUTHORIZATION,
                 util::basic_auth_header(username, password).expose_secret(),
             ),
+            AuthMode::Sudo { as_user } => {
+                let as_user = http::HeaderValue::from_str(as_user).with_context(|| format!(
+                    "username '{as_user}' cannot be sent to Opencast as HTTP header value",
+                ))?;
+                builder
+                    .header(http::header::AUTHORIZATION, self.auth_header.expose_secret())
+                    .header("X-RUN-AS-USER", as_user)
+            }
         };
         let req = builder.body(RequestBody::empty()).expect("failed to build request");
 
@@ -165,10 +174,17 @@ impl OcClient {
             .await
             .with_context(|| format!("HTTP request failed (to '{uri}')"))?;
 
-        match response.status() {
-            StatusCode::OK => {}
-            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => return Ok(None),
-            status => bail!("unexpected HTTP status {status} from '{uri}'"),
+        match (response.status(), mode) {
+            (StatusCode::OK, _) => {}
+            // Here, Opencast rejected our own credentials, which says nothing
+            // about the user we asked for.
+            (StatusCode::UNAUTHORIZED, AuthMode::Sudo { .. }) => bail!(
+                "Requesting '{}' with login '{}:******' returned {}. \
+                    Check 'opencast.user' and 'opencast.password'!",
+                uri, self.username, StatusCode::UNAUTHORIZED,
+            ),
+            (StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN, _) => return Ok(None),
+            (status, _) => bail!("unexpected HTTP status {status} from '{uri}'"),
         }
 
         let body = download_body(response.into_body()).await
@@ -476,6 +492,13 @@ pub(crate) enum AuthMode<'a> {
     User {
         username: &'a str,
         password: &'a str,
+    },
+
+    /// Use the configured Opencast user (`opencast.user`), but act as the
+    /// given user via `X-RUN-AS-USER`. Requires the configured user to have
+    /// `ROLE_SUDO`, which admins implicitly have.
+    Sudo {
+        as_user: &'a str,
     },
 }
 

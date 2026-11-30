@@ -60,6 +60,10 @@ const Page: React.FC<Props> = ({ url }) => {
         message = <Trans i18nKey="errors.oidc-error.temporarily-unavailable" />;
     } else if (errorCode === "tobira:mapping_failed") {
         message = <Trans i18nKey="errors.oidc-error.mapping-failed" />;
+    } else if (errorCode === "tobira:unknown_user") {
+        message = <Trans i18nKey="errors.oidc-error.unknown-user" />;
+    } else if (errorCode === "tobira:enrich_failed") {
+        message = <Trans i18nKey="errors.oidc-error.user-lookup-failed" />;
     } else {
         // TODO: maybe specifically handle `tobira:state_mismatch`
 

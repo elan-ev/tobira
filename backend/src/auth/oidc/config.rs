@@ -1,6 +1,6 @@
 use secrecy::SecretString;
 
-use crate::{auth::mapping::Mapping, prelude::*, util::HttpUrl};
+use crate::{auth::{enrich::Enrich, mapping::Mapping}, prelude::*, util::HttpUrl};
 
 
 #[derive(Debug, Clone, confique::Config)]
@@ -43,6 +43,7 @@ pub(crate) struct OidcConfig {
     /// - `userinfo`: only the claims from the userinfo endpoint.
     /// - `username`: the result of the `username` expression (not available
     ///   in the `username` expression itself).
+    /// - `opencast`: only if `enrich.opencast` is set, see `enrich`.
     ///
     /// Fields: `username`, `display_name`, `user_role` and `roles` (list of
     /// strings) are required, `email` and `user_realm_handle` are optional.
@@ -60,6 +61,34 @@ pub(crate) struct OidcConfig {
     ///     user_role = '"ROLE_USER_" + username'
     ///     roles = 'claims.?groups.orValue([]).map(g, "ROLE_GROUP_" + g)'
     pub(crate) mapping: Option<Mapping>,
+
+    /// Additional data sources that are queried on every login, after the
+    /// `username` expression of the mapping was evaluated. Their data is
+    /// available as variables to all other expressions of the mapping.
+    ///
+    /// `opencast`: asks Opencast what it knows about the user with that
+    /// username. Not set by default, meaning Opencast is not asked. Possible
+    /// values:
+    /// - "required": the login fails if Opencast does not know the user.
+    /// - "optional": users unknown to Opencast can still log in.
+    ///
+    /// With either value, the login fails if Opencast cannot be reached. The
+    /// data is available as variable `opencast` with these fields: `roles`
+    /// (list of strings), `user_role`, `name` and `email`. For users unknown
+    /// to Opencast, `roles` is empty and all other fields do not exist: use
+    /// `opencast.?name` or `has(opencast.user_role)` to deal with that.
+    /// `email` might also not exist for known users. Example:
+    ///
+    ///     [auth.src.oidc.enrich]
+    ///     opencast = "required"
+    ///
+    ///     [auth.src.oidc.mapping]
+    ///     username = 'claims.preferred_username'
+    ///     display_name = 'claims.name'
+    ///     user_role = 'opencast.user_role'
+    ///     roles = 'opencast.roles'
+    #[config(default = {})]
+    pub(crate) enrich: Enrich,
 }
 
 impl OidcConfig {

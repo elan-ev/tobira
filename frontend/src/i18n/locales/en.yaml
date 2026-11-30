@@ -82,6 +82,14 @@ errors:
       <strong>Login failed</strong>: you were authenticated successfully, but
       the information about your account could not be processed. Please contact
       a system administrator.
+    unknown-user: >
+      <strong>Login failed</strong>: you were authenticated successfully, but
+      your account is not known to this video portal. Please contact a system
+      administrator.
+    user-lookup-failed: >
+      <strong>Login failed</strong>: you were authenticated successfully, but
+      the information about your account could not be retrieved. Try again
+      later.
 
 
 not-found:
