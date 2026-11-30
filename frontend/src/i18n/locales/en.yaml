@@ -78,6 +78,10 @@ errors:
     temporarily-unavailable: >
       <strong>Login failed</strong>: the authentication service is temporarily
       unavailable. Try again later.
+    mapping-failed: >
+      <strong>Login failed</strong>: you were authenticated successfully, but
+      the information about your account could not be processed. Please contact
+      a system administrator.
 
 
 not-found:

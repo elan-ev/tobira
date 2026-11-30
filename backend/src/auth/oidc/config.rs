@@ -1,6 +1,6 @@
 use secrecy::SecretString;
 
-use crate::{prelude::*, util::HttpUrl};
+use crate::{auth::mapping::Mapping, prelude::*, util::HttpUrl};
 
 
 #[derive(Debug, Clone, confique::Config)]
@@ -28,6 +28,38 @@ pub(crate) struct OidcConfig {
         validate = OidcConfig::validate_scope,
     )]
     pub(crate) scope: String,
+
+    // TODO: the description below should mainly move into the general docs, and
+    // not repeated for every mapping section then.
+    /// Defines how to build a Tobira user from the data the IdP provides
+    /// (claims). Each value is a CEL expression (see https://cel.dev) that is
+    /// evaluated on every login. If evaluating any expression fails (e.g. due
+    /// to accessing a claim that does not exist), the login fails.
+    ///
+    /// Variables available to all expressions:
+    /// - `claims`: claims from the ID token and from the userinfo endpoint
+    ///   combined. If a claim exists in both, the one from the ID token is used.
+    /// - `id_token`: only the claims from the ID token.
+    /// - `userinfo`: only the claims from the userinfo endpoint.
+    /// - `username`: the result of the `username` expression (not available
+    ///   in the `username` expression itself).
+    ///
+    /// Fields: `username`, `display_name`, `user_role` and `roles` (list of
+    /// strings) are required, `email` and `user_realm_handle` are optional.
+    /// `username` and `user_role` have to be identical to the ones the user
+    /// has in Opencast. Required if OIDC is enabled.
+    ///
+    /// Use `claims.?foo` to access a claim that might not exist. As CEL
+    /// expressions often contain `"`, it's best to use TOML's single quoted
+    /// strings. Example:
+    ///
+    ///     [auth.src.oidc.mapping]
+    ///     username = 'claims.preferred_username'
+    ///     display_name = 'claims.name'
+    ///     email = 'claims.?email'
+    ///     user_role = '"ROLE_USER_" + username'
+    ///     roles = 'claims.?groups.orValue([]).map(g, "ROLE_GROUP_" + g)'
+    pub(crate) mapping: Option<Mapping>,
 }
 
 impl OidcConfig {
@@ -47,6 +79,8 @@ impl OidcConfig {
                 "oidc.enabled = true, but 'client_id' is not set");
             anyhow::ensure!(self.client_secret.is_some(),
                 "oidc.enabled = true, but 'client_secret' is not set");
+            anyhow::ensure!(self.mapping.is_some(),
+                "oidc.enabled = true, but 'mapping' is not set");
         }
 
         Ok(())
@@ -60,5 +94,8 @@ impl OidcConfig {
     }
     pub(super) fn unwrap_issuer_url(&self) -> &HttpUrl {
         self.issuer_url.as_ref().expect("oidc.issuer_url not set")
+    }
+    pub(super) fn unwrap_mapping(&self) -> &Mapping {
+        self.mapping.as_ref().expect("oidc.mapping not set")
     }
 }

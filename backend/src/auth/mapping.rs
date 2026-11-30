@@ -99,7 +99,10 @@ impl Variables {
 
 /// Defines how to build a user from the data an auth source provides. One
 /// expression per field of the user.
-#[derive(Debug, Clone)]
+///
+/// This is part of the configuration: it's deserialized as is.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Mapping {
     pub(crate) username: CelExpr,
     pub(crate) display_name: CelExpr,

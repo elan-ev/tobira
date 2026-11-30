@@ -8,12 +8,12 @@ use hyper::{Request, StatusCode, body::Incoming, header};
 use secrecy::ExposeSecret;
 
 use crate::{
-    auth::{User, UserData, all_cookies_of, create_session_with_cookies},
+    auth::{User, all_cookies_of, create_session_with_cookies, mapping::Variables},
     http::{Context, Response},
     prelude::*,
     util::{ByteBody, FullBodyExt, ResponseExt, gen_random_bytes_crypto},
 };
-use super::{base64url, callback_url, query_params, idp::{self, DiscoveryInfo}};
+use super::{base64url, callback_url, query_params, idp::{self, Claims, DiscoveryInfo}};
 
 
 /// Fetches the discovery info, returning a redirect to the error page on failure.
@@ -140,19 +140,10 @@ pub(crate) async fn handle_callback(
 
 
     // ----- Build user from claims -------------------------------------------------------------
-    // TODO: replace by configurable mapping.
-    let merged = claims.merged();
-    let string_claim = |name: &str| merged.get(name)
-        .and_then(|v| v.as_str())
-        .map(|s| s.to_owned());
-    let user = User::from_data_unchecked(UserData {
-        username: string_claim("preferred_username").unwrap(),
-        display_name: string_claim("name").unwrap(),
-        email: string_claim("email"),
-        user_role: "TODO".into(),
-        roles: Default::default(),
-        user_realm_handle: None,
-    });
+    let user = user_from_claims(&claims, ctx).map_err(|e| {
+        warn!("OIDC login failed as claims could not be mapped to user: {e:#}");
+        redirect_to_error_page_custom("tobira:mapping_failed")
+    })?;
 
     // All worked -> create user session
     let cookie = create_session_with_cookies(user, ctx).await?;
@@ -167,6 +158,22 @@ pub(crate) async fn handle_callback(
         .pipe(Ok)
 }
 
+
+
+/// Builds the user from the given claims as defined by `oidc.mapping`.
+fn user_from_claims(claims: &Claims, ctx: &Context) -> Result<User> {
+    let mapping = ctx.config.auth.src.oidc.unwrap_mapping();
+
+    let mut variables = Variables::new();
+    variables.add("claims", claims.merged())?;
+    variables.add("id_token", &claims.id_token)?;
+    variables.add("userinfo", &claims.userinfo)?;
+
+    let username = mapping.eval_username(&variables)?;
+    let data = mapping.eval_rest(username, variables)?;
+    User::from_data(data, &ctx.config.auth)
+        .map_err(|e| anyhow!("mapping resulted in invalid user: {e}"))
+}
 
 
 /// Random values generated when a login is started. They are stored in a cookie

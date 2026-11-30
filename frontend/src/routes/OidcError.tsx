@@ -58,6 +58,8 @@ const Page: React.FC<Props> = ({ url }) => {
         message = <Trans i18nKey="errors.oidc-error.access-denied" />;
     } else if (errorCode === "temporarily_unavailable" || errorCode === "tobira:unreachable") {
         message = <Trans i18nKey="errors.oidc-error.temporarily-unavailable" />;
+    } else if (errorCode === "tobira:mapping_failed") {
+        message = <Trans i18nKey="errors.oidc-error.mapping-failed" />;
     } else {
         // TODO: maybe specifically handle `tobira:state_mismatch`
 
