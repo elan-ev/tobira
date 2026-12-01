@@ -27,7 +27,7 @@ jobs:
         ssh-keyscan tobira.opencast.org >> ~/.ssh/known_hosts
 
     - name: install ansible postgres extensions
-      run: ansible-galaxy collection install community.postgresql
+      run: ansible-galaxy collection install 'community.postgresql:>=5.0.0,<6.0.0'
 
     - name: Write deploy ID (for branch) to file
       run: echo "DEPLOY_ID=$(./.deployment/deploy-id.sh "${{ github.event.ref }}")" >> $GITHUB_ENV

@@ -35,7 +35,7 @@ jobs:
         ssh-keyscan tobira.opencast.org >> ~/.ssh/known_hosts
 
     - name: install ansible postgres extensions
-      run: ansible-galaxy collection install community.postgresql
+      run: ansible-galaxy collection install 'community.postgresql:>=5.0.0,<6.0.0'
 
     # Wait for the `build` job of the CI run that triggered this workflow, as it
     # uploads the artifact we deploy. We look at the jobs of that specific run

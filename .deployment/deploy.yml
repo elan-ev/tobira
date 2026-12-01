@@ -95,7 +95,7 @@
       become_user: postgres
       community.postgresql.postgresql_ext:
         name: "{{ item }}"
-        db: tobira-{{ id }}
+        login_db: tobira-{{ id }}
       loop:
           - hstore
           - pgcrypto
