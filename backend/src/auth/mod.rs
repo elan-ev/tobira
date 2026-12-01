@@ -27,6 +27,7 @@ pub mod oidc;
 mod opencast;
 mod session_id;
 mod jwt;
+mod user;
 
 use self::config::CallbackCacheDuration;
 pub(crate) use self::{
@@ -34,6 +35,7 @@ pub(crate) use self::{
     config::{AuthConfig, AuthSource, CallbackUri},
     session_id::SessionId,
     jwt::{JwtConfig, JwtContext},
+    user::{User, UserData},
     handlers::{handle_post_session, handle_delete_session, handle_post_login},
 };
 
@@ -76,17 +78,6 @@ pub(crate) enum AuthState {
     Anonymous,
     TrustedExternal,
     User(User),
-}
-
-/// Data about a user.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct User {
-    pub(crate) username: String,
-    pub(crate) display_name: String,
-    pub(crate) email: Option<String>,
-    pub(crate) roles: HashSet<String>,
-    pub(crate) user_role: String,
-    pub(crate) user_realm_handle: Option<String>,
 }
 
 impl AuthState {
@@ -155,7 +146,7 @@ impl User {
         db: &Client,
         ctx: &Context,
     ) -> Result<Option<Self>, Response> {
-        let mut out = match &ctx.config.auth.source {
+        let out = match &ctx.config.auth.source {
             AuthSource::None => None,
             AuthSource::TobiraSession => Self::from_session(headers, db, &ctx.config.auth).await?,
             AuthSource::Callback(uri) => {
@@ -163,8 +154,7 @@ impl User {
             }
         };
 
-        if let Some(user) = &mut out {
-            user.add_default_roles();
+        if let Some(user) = &out {
             // TODO: consider not awaiting here. The result is not important and
             // we can finish the rest of the API in the meantime.
             ctx.auth_caches.user.upsert_user_info(user, db).await;
@@ -216,14 +206,15 @@ impl User {
                 .to_owned()
         });
 
-        Ok(Some(Self {
+        // The data was checked when the session was created.
+        Ok(Some(Self::from_data_unchecked(UserData {
             username,
             display_name: mapping.display_name.of(&row),
             email: mapping.email.of(&row),
             roles: roles.into_iter().collect(),
             user_role,
             user_realm_handle,
-        }))
+        })))
     }
 
     /// Handler for value `auth.source = "callback:..."`. Forwards the relevant
@@ -341,26 +332,15 @@ impl User {
         }
         match deserialized {
             Ok(CallbackResponse::User {
-                username, display_name, email, user_role, mut roles, user_realm_handle,
+                username, display_name, email, user_role, roles, user_realm_handle,
             }) => {
-                // Validate values
-                let any_empty = username.is_empty() || display_name.is_empty()
-                    || user_role.is_empty() || roles.contains("")
-                    || user_realm_handle.as_ref().is_some_and(|s| s.is_empty());
-                if any_empty {
-                    error!("Auth callback returned empty strings as user info");
-                    return Err(callback_bad_gateway());
-                }
-                if !ctx.config.auth.is_user_role(&user_role) {
-                    error!("Auth callback returned a user role that does not start \
-                        with the configured user role prefix.");
-                    return Err(callback_bad_gateway());
-                }
-
-                roles.insert(user_role.clone());
-                Ok(Some(Self {
+                let data = UserData {
                     username, display_name, email, roles, user_role, user_realm_handle,
-                }))
+                };
+                Self::from_data(data, &ctx.config.auth).map(Some).map_err(|e| {
+                    error!("Auth callback returned invalid user info: {e}");
+                    callback_bad_gateway()
+                })
             },
             Ok(CallbackResponse::NoUser) => Ok(None),
             Err(e) => {
@@ -392,17 +372,6 @@ impl User {
         ).await?;
 
         Ok(session_id)
-    }
-
-    /// Makes sure this user has the roles `ROLE_ANONYMOUS` and `ROLE_USER`.
-    pub(crate) fn add_default_roles(&mut self) {
-        // The conditionals are to prevent heap allocations when unnecessary.
-        if !self.roles.contains(ROLE_ANONYMOUS) {
-            self.roles.insert(ROLE_ANONYMOUS.into());
-        }
-        if !self.roles.contains(ROLE_USER) {
-            self.roles.insert(ROLE_USER.into());
-        }
     }
 }
 
@@ -557,11 +526,9 @@ fn all_cookies_of(headers: &HeaderMap) -> impl Iterator<Item = Cookie<'_>> {
 }
 
 async fn create_session_with_cookies(
-    mut user: User,
+    user: User,
     ctx: &Context,
 ) -> Result<Cookie<'static>, Response> {
-    user.add_default_roles();
-
     // TODO: check if a user is already logged in? And remove that session then?
 
     let db = db::get_conn_or_service_unavailable(&ctx.db_pool).await?;

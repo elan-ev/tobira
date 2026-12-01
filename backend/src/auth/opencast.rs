@@ -7,7 +7,7 @@ use crate::{
     prelude::*,
     util::{download_body, ByteBody},
 };
-use super::User;
+use super::{User, UserData};
 
 
 
@@ -73,12 +73,13 @@ pub(super) async fn try_login(
     }
 
     // Otherwise the login was correct!
-    Ok(Some(User {
+    // TODO: use `User::from_data` to validate the data.
+    Ok(Some(User::from_data_unchecked(UserData {
         username: info.user.username,
         display_name: info.user.name,
         email: info.user.email,
         roles: info.roles.into_iter().collect(),
         user_role: info.user_role,
         user_realm_handle: None,
-    }))
+    })))
 }

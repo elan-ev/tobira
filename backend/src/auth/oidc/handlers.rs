@@ -8,7 +8,7 @@ use hyper::{Request, StatusCode, body::Incoming, header};
 use secrecy::ExposeSecret;
 
 use crate::{
-    auth::{User, all_cookies_of, create_session_with_cookies},
+    auth::{User, UserData, all_cookies_of, create_session_with_cookies},
     http::{Context, Response},
     prelude::*,
     util::{ByteBody, FullBodyExt, ResponseExt, gen_random_bytes_crypto},
@@ -145,14 +145,14 @@ pub(crate) async fn handle_callback(
     let string_claim = |name: &str| merged.get(name)
         .and_then(|v| v.as_str())
         .map(|s| s.to_owned());
-    let user = User {
+    let user = User::from_data_unchecked(UserData {
         username: string_claim("preferred_username").unwrap(),
         display_name: string_claim("name").unwrap(),
         email: string_claim("email"),
         user_role: "TODO".into(),
         roles: Default::default(),
         user_realm_handle: None,
-    };
+    });
 
     // All worked -> create user session
     let cookie = create_session_with_cookies(user, ctx).await?;
