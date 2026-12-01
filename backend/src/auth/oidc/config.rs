@@ -11,10 +11,10 @@ pub(crate) struct OidcConfig {
     #[config(default = false)]
     pub(crate) enabled: bool,
 
-    /// Base URL to the issuer/IdP, e.g. `https://foo.com/realms/bar`. Note
-    /// that these URLs basically never have a trailing `/`.
-    #[config(validate = HttpUrl::ensure_secure_no_fragment)]
-    pub(crate) issuer_url: Option<HttpUrl>,
+    /// Issuer URL of the IdP, e.g. `https://foo.com/realms/bar`. Has to be
+    /// exactly the value the IdP uses for itself (`issuer` in its
+    /// `/.well-known/openid-configuration`), including a trailing `/`, if any.
+    pub(crate) issuer_url: Option<IssuerUrl>,
 
     /// The client identifier registered with the identity provider.
     pub(crate) client_id: Option<String>,
@@ -121,10 +121,100 @@ impl OidcConfig {
     pub(super) fn unwrap_client_secret(&self) -> &SecretString {
         self.client_secret.as_ref().expect("oidc.client_secret not set")
     }
-    pub(super) fn unwrap_issuer_url(&self) -> &HttpUrl {
+    pub(super) fn unwrap_issuer_url(&self) -> &IssuerUrl {
         self.issuer_url.as_ref().expect("oidc.issuer_url not set")
     }
     pub(super) fn unwrap_mapping(&self) -> &Mapping {
         self.mapping.as_ref().expect("oidc.mapping not set")
+    }
+}
+
+
+/// The issuer URL, exactly as specified in the config.
+///
+/// The OIDC spec demands that issuers are compared as exact strings. So we
+/// cannot store this as `HttpUrl`, as that normalizes the URL, e.g. turning
+/// `https://foo.com` into `https://foo.com/`.
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(try_from = "String")]
+pub(crate) struct IssuerUrl(String);
+
+impl IssuerUrl {
+    pub(super) fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    /// Returns the URL of the discovery document of this issuer.
+    ///
+    /// See https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderConfig
+    pub(super) fn discovery_url(&self) -> String {
+        // The spec says that a trailing slash has to be removed first.
+        let base = self.0.strip_suffix('/').unwrap_or(&self.0);
+        format!("{base}/.well-known/openid-configuration")
+    }
+}
+
+impl TryFrom<String> for IssuerUrl {
+    type Error = anyhow::Error;
+
+    fn try_from(src: String) -> Result<Self> {
+        let url = HttpUrl::parse(&src)?;
+        url.ensure_secure_no_fragment()?;
+        url.ensure_no_query()?;
+
+        // The only fragment that passes the check above is the one to allow
+        // insecure URLs. That one is not part of the actual issuer URL.
+        let issuer = src.split_once('#').map_or(&*src, |(before, _)| before);
+        Ok(Self(issuer.trim().to_owned()))
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::IssuerUrl;
+
+    fn parse(s: &str) -> Result<IssuerUrl, anyhow::Error> {
+        IssuerUrl::try_from(s.to_owned())
+    }
+
+    #[test]
+    fn issuer_url_is_kept_exactly() {
+        // Second value: what the discovery path is appended to.
+        let cases = [
+            ("https://foo.com", "https://foo.com"),
+            ("https://foo.com/", "https://foo.com"),
+            ("https://foo.com/realms/bar", "https://foo.com/realms/bar"),
+            ("https://foo.com/realms/bar/", "https://foo.com/realms/bar"),
+            ("https://FOO.com:443/a", "https://FOO.com:443/a"),
+            ("http://localhost:8070/realms/main", "http://localhost:8070/realms/main"),
+        ];
+        for (issuer, base) in cases {
+            let parsed = parse(issuer).unwrap();
+            assert_eq!(parsed.as_str(), issuer);
+            assert_eq!(
+                parsed.discovery_url(),
+                format!("{base}/.well-known/openid-configuration"),
+            );
+        }
+    }
+
+    #[test]
+    fn issuer_url_insecure_marker_is_removed() {
+        let parsed = parse("http://idp.internal/realms/bar#allow-insecure").unwrap();
+        assert_eq!(parsed.as_str(), "http://idp.internal/realms/bar");
+        assert_eq!(
+            parsed.discovery_url(),
+            "http://idp.internal/realms/bar/.well-known/openid-configuration",
+        );
+    }
+
+    #[test]
+    fn issuer_url_invalid() {
+        assert!(parse("http://idp.internal/realms/bar").is_err());
+        assert!(parse("https://foo.com/realms/bar#frag").is_err());
+        assert!(parse("https://foo.com/realms/bar?a=b").is_err());
+        assert!(parse("ftp://foo.com").is_err());
+        assert!(parse("foo.com").is_err());
     }
 }

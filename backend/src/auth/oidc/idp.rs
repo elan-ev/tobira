@@ -179,7 +179,7 @@ impl<T> MaybeArray<T> {
 struct IdTokenValidator<'a> {
     basic: jwtea::BasicValidator,
     client_id: &'a str,
-    issuer_url: &'a HttpUrl,
+    issuer: &'a str,
 
     /// The nonce we sent to the IdP when starting the login.
     nonce: &'a str,
@@ -190,7 +190,7 @@ impl<'a> IdTokenValidator<'a> {
         Self {
             basic: jwtea::BasicValidator { allowed_clock_skew: 10 },
             client_id: config.unwrap_client_id(),
-            issuer_url: config.unwrap_issuer_url(),
+            issuer: config.unwrap_issuer_url().as_str(),
             nonce,
         }
     }
@@ -209,7 +209,7 @@ impl<H> jwtea::Validator<H, IdTokenPayload> for IdTokenValidator<'_> {
         if payload.extra_fields.azp.as_ref().is_some_and(|azp| azp != self.client_id) {
             return Err(jwtea::Error::ValidationError("'azp' does not match client ID".into()));
         }
-        if payload.extra_fields.iss != self.issuer_url.as_str() {
+        if payload.extra_fields.iss != self.issuer {
             return Err(jwtea::Error::ValidationError("'iss' does not match issuer URL".into()));
         }
         if payload.extra_fields.nonce.as_deref() != Some(self.nonce) {
@@ -229,6 +229,12 @@ impl<H> jwtea::Validator<H, IdTokenPayload> for IdTokenValidator<'_> {
 /// though I couldn't find any part of the spec saying this.
 #[derive(Deserialize)]
 pub(super) struct DiscoveryInfo {
+    /// > REQUIRED. URL using the https scheme with no query or fragment
+    /// > components that the OP asserts as its Issuer Identifier. [...] This
+    /// > also MUST be identical to the iss Claim value in ID Tokens issued
+    /// > from this Issuer.
+    issuer: String,
+
     /// > REQUIRED. URL of the OP's OAuth 2.0 Authorization Endpoint. This URL
     /// > MUST use the https scheme and MAY contain port, path, and query
     /// > parameter components.
@@ -253,19 +259,28 @@ pub(super) struct DiscoveryInfo {
 
 impl DiscoveryInfo {
     pub(super) async fn fetch(ctx: &Context) -> Result<Self> {
-        // According to the specification, simply concatting to the issuer URL
-        // is fine, with no regard for trailing slashes.
-        // https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderConfig
         let issuer = ctx.config.auth.src.oidc.unwrap_issuer_url();
-        let url = format!("{issuer}/.well-known/openid-configuration");
+        let url = issuer.discovery_url();
 
         trace!(%url, "fetching OIDC discovery info");
         let response = ctx.http_client.get(url.parse()?).await?;
-        let (_parts, out) = download_json(response).await
+        let (_parts, out) = download_json::<Self>(response).await
             .context("failed to fetch OpenID configuration (discover)")?;
 
-        // We do not verify the things demanded by the spec (e.g. https, no
-        // query) since we need to trust the IdP anyway.
+        // The spec demands that these two are identical. This makes sure we
+        // are talking to the IdP that the admin intended.
+        // https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderConfigurationValidation
+        if out.issuer != issuer.as_str() {
+            bail!(
+                "'issuer' in OpenID configuration ('{}') is not identical to the \
+                    configured 'issuer_url' ('{}')",
+                out.issuer,
+                issuer.as_str(),
+            );
+        }
+
+        // We do not verify the other things demanded by the spec (e.g. https,
+        // no query) since we need to trust the IdP anyway.
         Ok(out)
     }
 

@@ -388,8 +388,9 @@
 # Default value: false
 #enabled = false
 
-# Base URL to the issuer/IdP, e.g. `https://foo.com/realms/bar`. Note
-# that these URLs basically never have a trailing `/`.
+# Issuer URL of the IdP, e.g. `https://foo.com/realms/bar`. Has to be
+# exactly the value the IdP uses for itself (`issuer` in its
+# `/.well-known/openid-configuration`), including a trailing `/`, if any.
 #issuer_url =
 
 # The client identifier registered with the identity provider.
