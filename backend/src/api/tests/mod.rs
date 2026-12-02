@@ -4,5 +4,7 @@
 mod util;
 
 mod event;
+mod playlist;
 mod realm;
+mod series;
 mod user;

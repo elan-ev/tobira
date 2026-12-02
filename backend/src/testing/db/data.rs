@@ -6,13 +6,15 @@
 //! the item's key/ID and to modify the item later.
 
 use std::marker::PhantomData;
+use chrono::{DateTime, Utc};
 use postgres_types::ToSql;
+use serde_json::json;
 use sha1::{Digest, Sha1};
 
 use crate::{
     api::Id,
     db::types::{PlaylistEntry, PlaylistEntryType},
-    model::{EventState, Key},
+    model::{EventState, Key, SeriesState},
     prelude::*,
 };
 use super::TestDb;
@@ -132,8 +134,20 @@ pub(crate) struct NewEvent<'a> {
     /// Defaults to one derived from `title`, see [`opencast_id_from_title`].
     pub(crate) opencast_id: Option<&'a str>,
     pub(crate) series: Option<Key>,
+    pub(crate) description: Option<&'a str>,
+    pub(crate) creators: &'a [&'a str],
+    /// Extra metadata, e.g. `json!({ "dcterms": { "language": ["en"] } })`.
+    pub(crate) metadata: serde_json::Value,
     pub(crate) duration: u32,
+    pub(crate) is_live: bool,
+    pub(crate) thumbnail: Option<&'a str>,
+    /// Defaults to now.
+    pub(crate) created: Option<DateTime<Utc>>,
+    pub(crate) start_time: Option<DateTime<Utc>>,
+    pub(crate) end_time: Option<DateTime<Utc>>,
     pub(crate) state: EventState,
+    /// Whether the event is marked as deleted (pending deletion in Opencast).
+    pub(crate) deleted: bool,
     pub(crate) read_roles: &'a [&'a str],
     pub(crate) write_roles: &'a [&'a str],
     pub(crate) preview_roles: &'a [&'a str],
@@ -147,8 +161,17 @@ impl Default for NewEvent<'_> {
             title: "Event",
             opencast_id: None,
             series: None,
+            description: None,
+            creators: &[],
+            metadata: json!({}),
             duration: 60_000,
+            is_live: false,
+            thumbnail: None,
+            created: None,
+            start_time: None,
+            end_time: None,
             state: EventState::Ready,
+            deleted: false,
             read_roles: &["ROLE_ANONYMOUS"],
             write_roles: &[],
             preview_roles: &[],
@@ -162,6 +185,13 @@ pub(crate) struct NewSeries<'a> {
     pub(crate) title: &'a str,
     /// Defaults to one derived from `title`, see [`opencast_id_from_title`].
     pub(crate) opencast_id: Option<&'a str>,
+    pub(crate) description: Option<&'a str>,
+    /// Extra metadata, e.g. `json!({ "dcterms": { "creator": ["Alice"] } })`.
+    pub(crate) metadata: Option<serde_json::Value>,
+    pub(crate) created: Option<DateTime<Utc>>,
+    pub(crate) state: SeriesState,
+    /// Whether the series is marked as deleted (pending deletion in Opencast).
+    pub(crate) deleted: bool,
     pub(crate) read_roles: &'a [&'a str],
     pub(crate) write_roles: &'a [&'a str],
 }
@@ -172,6 +202,11 @@ impl Default for NewSeries<'_> {
         Self {
             title: "Series",
             opencast_id: None,
+            description: None,
+            metadata: None,
+            created: None,
+            state: SeriesState::Ready,
+            deleted: false,
             read_roles: &["ROLE_ANONYMOUS"],
             write_roles: &[],
         }
@@ -183,7 +218,10 @@ pub(crate) struct NewPlaylist<'a> {
     pub(crate) title: &'a str,
     /// Defaults to one derived from `title`, see [`opencast_id_from_title`].
     pub(crate) opencast_id: Option<&'a str>,
+    pub(crate) description: Option<&'a str>,
     pub(crate) creator: Option<&'a str>,
+    /// Defaults to now.
+    pub(crate) updated: Option<DateTime<Utc>>,
     /// Events in the playlist, in order. They have to exist.
     pub(crate) entries: &'a [Key],
     pub(crate) read_roles: &'a [&'a str],
@@ -196,7 +234,9 @@ impl Default for NewPlaylist<'_> {
         Self {
             title: "Playlist",
             opencast_id: None,
+            description: None,
             creator: Some("Creator"),
+            updated: None,
             entries: &[],
             read_roles: &["ROLE_ANONYMOUS"],
             write_roles: &[],
@@ -278,13 +318,14 @@ impl TestDb {
             .unwrap_or_else(|| opencast_id_from_title(event.title));
         let sql = "insert into all_events
             (state, opencast_id, title, series, is_live, read_roles, write_roles, preview_roles,
-                credentials, created, updated, metadata, duration, tracks, captions, segments)
+                credentials, created, updated, metadata, duration, tracks, captions, segments,
+                description, creators, thumbnail, start_time, end_time, tobira_deletion_timestamp)
             values
-            ($1, $2, $3, $4, false, $5, $6, $7,
+            ($1, $2, $3, $4, $11, $5, $6, $7,
                 case when $8::text is null then null else row($8, $9)::credentials end,
-                now(),
+                coalesce($12, now()),
                 case when $1 = 'waiting'::event_state then '-infinity'::timestamptz else now() end,
-                '{}', $10,
+                $13, $10,
                 array[row(
                     'https://example.org/video.mp4',
                     'presenter/preview',
@@ -292,7 +333,8 @@ impl TestDb {
                     '{1280, 720}',
                     true
                 )]::event_track[],
-             '{}', '{}'
+             '{}', '{}',
+             $14, $15, $16, $17, $18, case when $19 then now() end
             )
             returning id";
 
@@ -308,6 +350,15 @@ impl TestDb {
             &event.credentials.map(|(user, _)| sha1(user)),
             &event.credentials.map(|(_, password)| sha1(password)),
             &(event.duration as i64),
+            &event.is_live,
+            &event.created,
+            &event.metadata,
+            &event.description,
+            &event.creators,
+            &event.thumbnail,
+            &event.start_time,
+            &event.end_time,
+            &event.deleted,
         ]).await?;
         Ok(ItemRef::new(self, row.get(0)))
     }
@@ -318,15 +369,26 @@ impl TestDb {
             .unwrap_or_else(|| opencast_id_from_title(series.title));
         let row = self.query_one(
             "insert into all_series
-                (state, title, opencast_id, read_roles, write_roles, updated)
+                (state, title, opencast_id, read_roles, write_roles, updated,
+                    description, metadata, created, tobira_deletion_timestamp)
                 values
-                ('ready', $1, $2, $3, $4, now())
+                ($1, $2, $3, $4, $5,
+                    case when $1 = 'waiting'::series_state
+                        then '-infinity'::timestamptz
+                        else now()
+                    end,
+                    $6, $7, $8, case when $9 then now() end)
                 returning id",
             &[
+                &series.state,
                 &series.title,
                 &opencast_id,
                 &series.read_roles,
                 &series.write_roles,
+                &series.description,
+                &series.metadata,
+                &series.created,
+                &series.deleted,
             ],
         ).await?;
         Ok(ItemRef::new(self, row.get(0)))
@@ -360,9 +422,10 @@ impl TestDb {
             .collect::<Vec<_>>();
         let row = self.query_one(
             "insert into playlists
-                (opencast_id, title, creator, entries, read_roles, write_roles, updated)
+                (opencast_id, title, creator, entries, read_roles, write_roles, updated,
+                    description)
                 values
-                ($1, $2, $3, $4, $5, $6, now())
+                ($1, $2, $3, $4, $5, $6, coalesce($7, now()), $8)
                 returning id",
             &[
                 &opencast_id,
@@ -371,6 +434,8 @@ impl TestDb {
                 &entries,
                 &playlist.read_roles,
                 &playlist.write_roles,
+                &playlist.updated,
+                &playlist.description,
             ],
         ).await?;
         Ok(ItemRef::new(self, row.get(0)))
