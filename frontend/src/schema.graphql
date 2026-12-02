@@ -33,6 +33,10 @@ enum PlaylistsSortColumn {
   ENTRY_COUNT
 }
 
+"""
+  Represents the `realm_order` type defined in `03-realms.sql`: how the
+  children of a realm are ordered.
+"""
 enum RealmOrder {
   BY_INDEX
   ALPHABETIC_ASC

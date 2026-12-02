@@ -1,5 +1,4 @@
-use juniper::{graphql_object, GraphQLEnum, GraphQLObject, GraphQLUnion};
-use postgres_types::{FromSql, ToSql};
+use juniper::{graphql_object, GraphQLObject, GraphQLUnion};
 
 use crate::{
     api::{
@@ -7,7 +6,7 @@ use crate::{
     },
     auth::AuthState,
     db::util::impl_from_db,
-    model::Key,
+    model::{Key, RealmOrder},
     prelude::*,
 };
 use super::block::BlockValue;
@@ -23,17 +22,6 @@ pub(crate) use mutations::{
 };
 pub(crate) use nav::RealmNav;
 
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, FromSql, ToSql, GraphQLEnum)]
-#[postgres(name = "realm_order")]
-pub(crate) enum RealmOrder {
-    #[postgres(name = "by_index")]
-    ByIndex,
-    #[postgres(name = "alphabetic:asc")]
-    AlphabeticAsc,
-    #[postgres(name = "alphabetic:desc")]
-    AlphabeticDesc,
-}
 
 #[derive(Debug, GraphQLUnion)]
 #[graphql(context = Context)]
