@@ -415,12 +415,11 @@ async fn update_realm_path() -> Result<()> {
         .assert_ok(json!({ "old": null, "new": { "path": "/beasts/cats/kittens" } }));
 
     // Some paths are reserved at the top level, but fine below.
-    // BUG: no translation key, unlike `addRealm` ("realm.path-is-reserved").
     api.query(UPDATE_REALM)
         .vars(json!({ "id": animals.id(), "set": { "pathSegment": "robots.txt" } }))
         .as_user(&SABINE_INSTRUCTOR)
         .run().await?
-        .assert_error(json!({ "kind": "INVALID_INPUT" }));
+        .assert_error(json!({ "kind": "INVALID_INPUT", "key": "realm.path-is-reserved" }));
     api.query(UPDATE_REALM)
         .vars(json!({ "id": cats.id(), "set": { "pathSegment": "robots.txt" } }))
         .as_user(&SABINE_INSTRUCTOR)
@@ -453,15 +452,13 @@ async fn update_realm_invalid() -> Result<()> {
     update(animals.id(), json!({ "parent": Id::event(Key(0)) })).run().await?
         .assert_error(json!({ "kind": "INVALID_INPUT" }));
 
-    // BUG: these are rejected by the DB, but result in internal server errors.
-    // `addRealm` returns "realm.path-collision" and an invalid input error
-    // for the first two.
-    update(animals.id(), json!({ "pathSegment": "plants" })).run().await?
-        .assert_error(json!({ "kind": "INTERNAL_SERVER_ERROR" }));
-    update(animals.id(), json!({ "pathSegment": "a b" })).run().await?
-        .assert_error(json!({ "kind": "INTERNAL_SERVER_ERROR" }));
     update(animals.id(), json!({ "parent": Id::realm(Key(9999)) })).run().await?
-        .assert_error(json!({ "kind": "INTERNAL_SERVER_ERROR" }));
+        .assert_error(json!({ "kind": "INVALID_INPUT" }));
+    update(animals.id(), json!({ "pathSegment": "plants" })).run().await?
+        .assert_error(json!({ "kind": "INVALID_INPUT", "key": "realm.path-collision" }));
+    // The frontend checks this as well, so there is no translation key.
+    update(animals.id(), json!({ "pathSegment": "a b" })).run().await?
+        .assert_error(json!({ "kind": "INVALID_INPUT" }));
 
     api.query(r#"{ realmByPath(path: "/animals") { path } }"#)
         .run().await?
@@ -719,7 +716,7 @@ async fn realm_mutations_queue_for_search() -> Result<()> {
         .vars(json!({ "id": animals.id(), "set": { "pathSegment": "a b" } }))
         .as_user(&GUSTAV_PAGE_ADMIN)
         .run().await?
-        .assert_error(json!({ "kind": "INTERNAL_SERVER_ERROR" }));
+        .assert_error(json!({ "kind": "INVALID_INPUT" }));
     assert_eq!(api.db.search_queue().await?, HashSet::new());
 
     Ok(())

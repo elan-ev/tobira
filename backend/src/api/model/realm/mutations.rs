@@ -302,11 +302,19 @@ impl Realm {
         }
 
         let parent_key = set.parent.map(|parent| id_to_key(parent, "`parent`")).transpose()?;
+        if let Some(parent_key) = parent_key {
+            if Self::load_by_key(parent_key, context).await?.is_none() {
+                return Err(invalid_input!("`parent` realm does not exist"));
+            }
+        }
 
         // We have to make sure the path is not changed to a reserved one.
         if let Some(path_segment) = &set.path_segment {
             if context.config.general.reserved_paths().any(|r| path_segment == r) {
-                let err = invalid_input!("path is reserved and cannot be used");
+                let err = invalid_input!(
+                    key = "realm.path-is-reserved",
+                    "path is reserved and cannot be used",
+                );
                 match parent_key {
                     // If the parent is changed to be the root realm, it's an error.
                     Some(Key(0)) => return Err(err),
@@ -328,7 +336,7 @@ impl Realm {
             }
         }
 
-        db
+        let res = db
             .execute(
                 "update realms set \
                     parent = coalesce($2, parent), \
@@ -336,7 +344,15 @@ impl Realm {
                     where id = $1",
                 &[&realm.key, &parent_key, &set.path_segment],
             )
-            .await?;
+            .await;
+        map_db_err!(res, {
+            if constraint == "idx_realm_path" => invalid_input!(
+                key = "realm.path-collision",
+                "realm with that path already exists",
+            ),
+            // This logic is already checked by the frontend, so no translation key.
+            if constraint == "valid_path" => invalid_input!("path invalid"),
+        })?;
 
         // Load realm with new data.
         Self::load_by_key(realm.key, context).await.map(Option::unwrap).inspect_(|_| {
