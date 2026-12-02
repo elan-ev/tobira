@@ -14,7 +14,7 @@ use sha1::{Digest, Sha1};
 use crate::{
     api::Id,
     db::types::{PlaylistEntry, PlaylistEntryType},
-    model::{EventState, Key, SeriesState},
+    model::{EventState, Key, RealmOrder, SeriesState},
     prelude::*,
 };
 use super::TestDb;
@@ -126,6 +126,18 @@ macro_rules! setters {
 setters!(Event {
     set_read_roles(read_roles: &[&str]),
 });
+
+impl ItemRef<'_, Realm> {
+    /// Makes the realm derive its name from the given block, which has to be a
+    /// series or video block of this realm.
+    pub(crate) async fn set_name_from_block(&self, block: Key) -> Result<()> {
+        self.db.execute(
+            "update realms set name = null, name_from_block = $2 where id = $1",
+            &[&self.key, &block],
+        ).await?;
+        Ok(())
+    }
+}
 
 
 /// Data for a new event, see [`TestDb::add_event`].
@@ -250,6 +262,10 @@ pub(crate) struct NewRealm<'a> {
     /// Defaults to `name` in lowercase.
     pub(crate) path_segment: Option<&'a str>,
     pub(crate) parent: Key,
+    /// Position among its siblings. Defaults to the DB default (`i32::MAX`).
+    pub(crate) index: i32,
+    /// Defaults to the DB default (alphabetical, ascending).
+    pub(crate) child_order: RealmOrder,
     pub(crate) moderator_roles: &'a [&'a str],
     pub(crate) admin_roles: &'a [&'a str],
 }
@@ -261,6 +277,8 @@ impl Default for NewRealm<'_> {
             name: "Realm",
             path_segment: None,
             parent: Key(0),
+            index: i32::MAX,
+            child_order: RealmOrder::AlphabeticAsc,
             moderator_roles: &[],
             admin_roles: &[],
         }
@@ -446,13 +464,16 @@ impl TestDb {
             .map(str::to_owned)
             .unwrap_or_else(|| realm.name.to_lowercase());
         let row = self.query_one(
-            "insert into realms (name, parent, path_segment, moderator_roles, admin_roles)
-                values ($1, $2, $3, $4, $5)
+            "insert into realms
+                (name, parent, path_segment, index, child_order, moderator_roles, admin_roles)
+                values ($1, $2, $3, $4, $5, $6, $7)
                 returning id",
             &[
                 &realm.name,
                 &realm.parent,
                 &path_segment,
+                &realm.index,
+                &realm.child_order,
                 &realm.moderator_roles,
                 &realm.admin_roles,
             ],
@@ -489,4 +510,26 @@ impl TestDb {
         ).await?;
         Ok(row.get::<_, Key>(0))
     }
+}
+
+
+/// `NewRealm::default()` mirrors the DB defaults, so test data matches realms
+/// created without explicitly setting these fields.
+#[tokio::test]
+async fn new_realm_defaults_match_db() -> Result<()> {
+    let db = TestDb::with_migrations().await?;
+    let row = db.query_one(
+        "insert into realms (name, parent, path_segment)
+            values ('Animals', 0, 'animals')
+            returning index, child_order, moderator_roles, admin_roles",
+        &[],
+    ).await?;
+
+    let defaults = NewRealm::default();
+    assert_eq!(row.get::<_, i32>("index"), defaults.index);
+    assert_eq!(row.get::<_, RealmOrder>("child_order"), defaults.child_order);
+    assert_eq!(row.get::<_, Vec<String>>("moderator_roles"), defaults.moderator_roles);
+    assert_eq!(row.get::<_, Vec<String>>("admin_roles"), defaults.admin_roles);
+
+    Ok(())
 }
