@@ -1,7 +1,6 @@
 import { PropsWithChildren, useEffect } from "react";
-import { useBeforeunload } from "react-beforeunload";
 import { useTranslation } from "react-i18next";
-import { match } from "@opencast/appkit";
+import { match, useUnloadBlocker } from "@opencast/appkit";
 
 import { Link, useRouter } from "../router";
 import CONFIG from "../config";
@@ -101,11 +100,7 @@ export const useNavBlocker = (shouldBlock: boolean | (() => boolean)) => {
         ? () => shouldBlock
         : shouldBlock;
 
-    useBeforeunload(event => {
-        if (shouldBlockImpl()) {
-            event.preventDefault();
-        }
-    });
+    useUnloadBlocker(shouldBlockImpl());
 
     useEffect(() => (
         router.listenBeforeNav(() => (
