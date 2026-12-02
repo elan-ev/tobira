@@ -1,6 +1,6 @@
 //! Handling OIDC related incoming HTTP requests.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use aws_lc_rs::digest;
 use cookie::Cookie;
@@ -19,9 +19,9 @@ use crate::{
 use super::{base64url, callback_url, query_params, idp::{self, Claims, DiscoveryInfo}};
 
 
-/// Fetches the discovery info, returning a redirect to the error page on failure.
-async fn discover(ctx: &Context) -> Result<DiscoveryInfo, Response> {
-    DiscoveryInfo::fetch(ctx).await.map_err(|e| {
+/// Obtains the discovery info, returning a redirect to the error page on failure.
+async fn discover(ctx: &Context) -> Result<Arc<DiscoveryInfo>, Response> {
+    DiscoveryInfo::get(ctx).await.map_err(|e| {
         warn!("Failed to fetch OpenID configuration: {e:?}");
         redirect_to_error_page_custom("tobira:unreachable")
     })

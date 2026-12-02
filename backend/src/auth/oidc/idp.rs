@@ -1,6 +1,6 @@
 //! Function to talk directly to the IdP.
 
-use std::sync::Once;
+use std::{sync::{Arc, Mutex, Once}, time::{Duration, Instant}};
 
 use hyper::{Method, Request, Uri, body::Incoming, header, http::HeaderValue};
 use jwtea::{Jwks, RawJwt};
@@ -276,8 +276,41 @@ pub(super) struct DiscoveryInfo {
     end_session_endpoint: Option<HttpUrl>,
 }
 
+/// How long the discovery info is cached. It basically only changes when the
+/// IdP is reconfigured or updated, so there is no need to be super up to date.
+const DISCOVERY_CACHE_DURATION: Duration = Duration::from_mins(60);
+
+/// Cache for the discovery info, as otherwise we would request it from the IdP
+/// multiple times per login.
+pub(crate) struct DiscoveryCache(Mutex<Option<(Instant, Arc<DiscoveryInfo>)>>);
+
+impl DiscoveryCache {
+    pub(crate) fn new() -> Self {
+        Self(Mutex::new(None))
+    }
+}
+
 impl DiscoveryInfo {
-    pub(super) async fn fetch(ctx: &Context) -> Result<Self> {
+    /// Returns the discovery info, either from the cache or, if there is no
+    /// recent enough data cached, by asking the IdP. Errors are not cached.
+    pub(super) async fn get(ctx: &Context) -> Result<Arc<Self>> {
+        // The lock is never held across an `await`. That means multiple
+        // requests can ask the IdP at the same time when the cached data is
+        // outdated, but that's harmless.
+        let cache = &ctx.auth_caches.oidc_discovery.0;
+        let cached = cache.lock().unwrap().clone();
+        if let Some((fetched_at, info)) = cached {
+            if fetched_at.elapsed() < DISCOVERY_CACHE_DURATION {
+                return Ok(info);
+            }
+        }
+
+        let info = Arc::new(Self::fetch(ctx).await?);
+        *cache.lock().unwrap() = Some((Instant::now(), info.clone()));
+        Ok(info)
+    }
+
+    async fn fetch(ctx: &Context) -> Result<Self> {
         let config = &ctx.config.auth.src.oidc;
         let issuer = config.unwrap_issuer_url();
         let url = issuer.discovery_url();

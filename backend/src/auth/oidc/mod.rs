@@ -1,7 +1,3 @@
-// TODOs:
-// - Cache discovery info?
-// - Cache JWKS?
-
 use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD};
 use hyper::Uri;
 
@@ -17,6 +13,7 @@ mod idp;
 pub(crate) use self::{
     config::OidcConfig,
     handlers::{handle_callback, handle_login},
+    idp::DiscoveryCache,
 };
 use self::{config::LogoutMode, idp::DiscoveryInfo};
 
@@ -33,7 +30,7 @@ pub(crate) async fn provider_logout_url(id_token: &str, ctx: &Context) -> Option
         return None;
     }
 
-    let discover_info = match DiscoveryInfo::fetch(ctx).await {
+    let discover_info = match DiscoveryInfo::get(ctx).await {
         Ok(v) => v,
         Err(e) => {
             warn!("Failed to fetch OpenID configuration on logout -> user is only \
