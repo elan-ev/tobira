@@ -142,7 +142,10 @@ const ListItem: React.FC<ListItemProps> = ({ fav }) => {
             link={DirectPlaylistRoute.url({ playlistId: playlist.id })}
             title={playlist.title}
             type={t("playlist.singular")}
-            details={<Creators creators={[playlist.creator]} css={creatorsCss} />}
+            details={<Creators
+                creators={playlist.creator ? [playlist.creator] : []}
+                css={creatorsCss}
+            />}
         />,
         "Series": series => <VideoListItem
             icon={<SeriesIcon />}

@@ -29,6 +29,13 @@ pub(crate) const ADMIN: TestUser = TestUser {
     roles: &["ROLE_ADMIN", "ROLE_SUDO"],
 };
 
+/// Test user `tobiradmin` ("Tobira Admin") with role `ROLE_TOBIRA_ADMIN`.
+pub(crate) const TOBIRADMIN: TestUser = TestUser {
+    username: "tobiradmin",
+    display_name: "Tobira Admin",
+    roles: &["ROLE_TOBIRA_ADMIN"],
+};
+
 /// Test user `gustav` ("Gustav Mahler") with roles `ROLE_INSTRUCTOR` and
 /// `ROLE_TOBIRA_GLOBAL_PAGE_ADMIN`.
 pub(crate) const GUSTAV_PAGE_ADMIN: TestUser = TestUser {
@@ -215,6 +222,18 @@ impl Response {
         assert_json_eq!(&self.data, &expected);
     }
 
+    /// Like [`Self::assert_ok`], but the order of array elements does not
+    /// matter either, e.g. for `currentUser.roles`. This applies to all arrays
+    /// in the response.
+    #[track_caller]
+    pub(crate) fn assert_ok_unordered(&self, mut expected: Value) {
+        self.assert_no_errors();
+        let mut data = self.data.clone();
+        sort_arrays(&mut data);
+        sort_arrays(&mut expected);
+        assert_json_eq!(&data, &expected);
+    }
+
     /// Asserts that there is exactly one error and that its `extensions`
     /// equal `expected`, e.g. `json!({ "kind": "INVALID_INPUT", "key": "foo" })`.
     #[track_caller]
@@ -232,6 +251,21 @@ impl Response {
             let errors = serde_json::to_string_pretty(&self.errors).unwrap();
             panic!("expected no errors, but got: {errors}");
         }
+    }
+}
+
+
+/// Recursively sorts all arrays in `value` (by their elements' JSON string), so
+/// that two values can be compared regardless of array order.
+/// `assert-json-diff` cannot ignore array order.
+fn sort_arrays(value: &mut Value) {
+    match value {
+        Value::Array(items) => {
+            items.iter_mut().for_each(sort_arrays);
+            items.sort_by_cached_key(|item| item.to_string());
+        }
+        Value::Object(fields) => fields.values_mut().for_each(sort_arrays),
+        _ => {}
     }
 }
 
@@ -256,6 +290,7 @@ fn test_config() -> Result<Config> {
             password: "DUMMY",
         },
         meili: {
+            host: "https://DUMMY.invalid",
             key: "DUMMY",
         },
         theme: {

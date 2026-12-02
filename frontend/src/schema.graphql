@@ -33,6 +33,10 @@ enum PlaylistsSortColumn {
   ENTRY_COUNT
 }
 
+"""
+  Represents the `realm_order` type defined in `03-realms.sql`: how the
+  children of a realm are ordered.
+"""
 enum RealmOrder {
   BY_INDEX
   ALPHABETIC_ASC
@@ -223,7 +227,6 @@ input UpdatePlaylistBlock {
 }
 
 input UpdateRealm {
-  parent: ID
   pathSegment: String
 }
 
@@ -475,7 +478,7 @@ type AuthorizedPlaylist implements Node {
   opencastId: String!
   title: String!
   description: String
-  creator: String!
+  creator: String
   updated: DateTime!
   """
     Returns `true` iff this playlist is a bookmark of the current user. Note:
@@ -1010,7 +1013,7 @@ type Realm implements Node {
   isCurrentUserPageAdmin: Boolean!
   """
     Returns whether the current user has the rights to add sub-pages and edit realm content
-    and non-critical settings.
+    and non-critical settings. Page admins always have these rights.
   """
   canCurrentUserModerate: Boolean!
 }

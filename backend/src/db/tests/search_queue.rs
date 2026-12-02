@@ -1,4 +1,9 @@
-use crate::{prelude::*, model::Key, search::IndexItemKind, testing::db::TestDb};
+use crate::{
+    prelude::*,
+    model::Key,
+    search::IndexItemKind,
+    testing::db::{data::add, TestDb},
+};
 
 
 macro_rules! set {
@@ -44,28 +49,34 @@ struct Setup {
 async fn setup() -> Result<(TestDb, Setup)> {
     let db = TestDb::with_migrations().await?;
 
-    let animals = db.add_realm("Animals", Key(0), "animals").await?;
-    let people = db.add_realm("People", Key(0), "people").await?;
-    let cat = db.add_realm("Cat", animals, "cat").await?;
-    let dog = db.add_realm("Dog", animals, "dog").await?;
-    let momo = db.add_realm("Momo", cat, "momo").await?;
+    let animals = add!(db, realm { name: "Animals" })?.key();
+    let people = add!(db, realm { name: "People" })?.key();
+    let cat = add!(db, realm { name: "Cat", parent: animals })?.key();
+    let dog = add!(db, realm { name: "Dog", parent: animals })?.key();
+    let momo = add!(db, realm { name: "Momo", parent: cat })?.key();
 
-    let series_a = db.add_series("Series A", "series-a").await?;
-    let series_b = db.add_series("Series B", "series-b").await?;
-    let series_c = db.add_series("Series C", "series-c").await?;
-    let series_empty = db.add_series("Empty", "series-empty").await?;
-    let video_free0 = db.add_event("Lonely0", 123, "lonely0", None).await?;
-    let video_free1 = db.add_event("Lonely1", 543, "lonely1", None).await?;
-    let video_a0 = db.add_event("Video A0", 60, "video-a0", Some(series_a)).await?;
-    let video_a1 = db.add_event("Video A1", 80, "video-a1", Some(series_a)).await?;
-    let video_b0 = db.add_event("Video B0", 100, "video-b0", Some(series_b)).await?;
-    let video_b1 = db.add_event("Video B1", 101, "video-b1", Some(series_b)).await?;
-    let video_b2 = db.add_event("Video B2", 102, "video-b2", Some(series_b)).await?;
-    let video_c0 = db.add_event("Video C0", 200, "video-c0", Some(series_c)).await?;
+    let series_a = add!(db, series { title: "Series A" })?.key();
+    let series_b = add!(db, series { title: "Series B" })?.key();
+    let series_c = add!(db, series { title: "Series C" })?.key();
+    let series_empty = add!(db, series { title: "Empty" })?.key();
+    let video_free0 = add!(db, event { title: "Lonely0" })?.key();
+    let video_free1 = add!(db, event { title: "Lonely1" })?.key();
+    let video_a0 = add!(db, event { title: "Video A0", series: Some(series_a) })?.key();
+    let video_a1 = add!(db, event { title: "Video A1", series: Some(series_a) })?.key();
+    let video_b0 = add!(db, event { title: "Video B0", series: Some(series_b) })?.key();
+    let video_b1 = add!(db, event { title: "Video B1", series: Some(series_b) })?.key();
+    let video_b2 = add!(db, event { title: "Video B2", series: Some(series_b) })?.key();
+    let video_c0 = add!(db, event { title: "Video C0", series: Some(series_c) })?.key();
 
-    let playlist_a = db.add_playlist("Playlist A", "pl-a", &[video_free0, video_a0]).await?;
-    let playlist_b = db.add_playlist("Playlist B", "pl-b", &[video_free0, video_a1, video_b2]).await?;
-    let playlist_empty = db.add_playlist("Empty Playlist", "pl-empty", &[]).await?;
+    let playlist_a = add!(db, playlist {
+        title: "Playlist A",
+        entries: &[video_free0, video_a0],
+    })?.key();
+    let playlist_b = add!(db, playlist {
+        title: "Playlist B",
+        entries: &[video_free0, video_a1, video_b2],
+    })?.key();
+    let playlist_empty = add!(db, playlist { title: "Empty Playlist" })?.key();
 
     db.clear_search_queue().await?;
     Ok((db, Setup {
@@ -80,7 +91,7 @@ async fn setup() -> Result<(TestDb, Setup)> {
 #[tokio::test]
 async fn on_realm_add() -> Result<()> {
     let (db, Setup { cat, .. }) = setup().await?;
-    let lili = db.add_realm("Lili", cat, "lili").await?;
+    let lili = add!(db, realm { name: "Lili", parent: cat })?.key();
     assert_eq!(db.search_queue().await?, set![(lili, IndexItemKind::Realm)]);
     Ok(())
 }
@@ -253,7 +264,7 @@ async fn on_realm_remove() -> Result<()> {
 #[tokio::test]
 async fn on_event_add() -> Result<()> {
     let (db, Setup { .. }) = setup().await?;
-    let event = db.add_event("Foo", 124, "foo", None).await?;
+    let event = add!(db, event { title: "Foo" })?.key();
     assert_eq!(db.search_queue().await?, set![(event, IndexItemKind::Event)]);
     Ok(())
 }
@@ -332,7 +343,7 @@ async fn on_event_remove() -> Result<()> {
 #[tokio::test]
 async fn on_series_add() -> Result<()> {
     let (db, Setup { .. }) = setup().await?;
-    let series = db.add_series("foo", "foo").await?;
+    let series = add!(db, series { title: "foo" })?.key();
     assert_eq!(db.search_queue().await?, set![(series, IndexItemKind::Series)]);
     Ok(())
 }
@@ -413,7 +424,7 @@ async fn on_series_remove() -> Result<()> {
 #[tokio::test]
 async fn on_playlist_add() -> Result<()> {
     let (db, Setup { video_free1, .. }) = setup().await?;
-    let playlist = db.add_playlist("foo", "foo", &[video_free1]).await?;
+    let playlist = add!(db, playlist { title: "foo", entries: &[video_free1] })?.key();
     assert_eq!(db.search_queue().await?, set![
         (playlist, IndexItemKind::Playlist),
         (video_free1, IndexItemKind::Event),

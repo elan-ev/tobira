@@ -1,5 +1,4 @@
-use juniper::{graphql_object, GraphQLEnum, GraphQLObject, GraphQLUnion};
-use postgres_types::{FromSql, ToSql};
+use juniper::{graphql_object, GraphQLObject, GraphQLUnion};
 
 use crate::{
     api::{
@@ -7,7 +6,7 @@ use crate::{
     },
     auth::AuthState,
     db::util::impl_from_db,
-    model::Key,
+    model::{Key, RealmOrder},
     prelude::*,
 };
 use super::block::BlockValue;
@@ -23,17 +22,6 @@ pub(crate) use mutations::{
 };
 pub(crate) use nav::RealmNav;
 
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, FromSql, ToSql, GraphQLEnum)]
-#[postgres(name = "realm_order")]
-pub(crate) enum RealmOrder {
-    #[postgres(name = "by_index")]
-    ByIndex,
-    #[postgres(name = "alphabetic:asc")]
-    AlphabeticAsc,
-    #[postgres(name = "alphabetic:desc")]
-    AlphabeticDesc,
-}
 
 #[derive(Debug, GraphQLUnion)]
 #[graphql(context = Context)]
@@ -395,10 +383,10 @@ impl Realm {
     }
 
     /// Returns whether the current user has the rights to add sub-pages and edit realm content
-    /// and non-critical settings.
+    /// and non-critical settings. Page admins always have these rights.
     fn can_current_user_moderate(&self, context: &Context) -> bool {
-        context.auth.is_global_page_moderator(&context.config.auth)
-            || self.is_current_user_owner(context)
+        self.is_current_user_page_admin(context)
+            || context.auth.is_global_page_moderator(&context.config.auth)
             || context.auth.overlaps_roles(&self.flattened_moderator_roles)
     }
 }

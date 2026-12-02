@@ -1,6 +1,6 @@
 use juniper::graphql_object;
 
-use crate::model::{AclItem, OpencastId};
+use crate::model::{AclItem, OpencastId, RealmOrder};
 
 use super::{
     Context,
@@ -14,7 +14,6 @@ use super::{
             ChildIndex,
             NewRealm,
             Realm,
-            RealmOrder,
             RemovedRealm,
             UpdatedPermissions,
             UpdatedRealmName,

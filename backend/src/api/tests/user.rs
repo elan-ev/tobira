@@ -1,7 +1,7 @@
 use serde_json::json;
 
 use crate::prelude::*;
-use super::util::{TestApi, ADMIN, GUSTAV_PAGE_ADMIN, JOSE_STUDENT, SABINE_INSTRUCTOR};
+use super::util::{TestApi, ADMIN, GUSTAV_PAGE_ADMIN, JOSE_STUDENT, SABINE_INSTRUCTOR, TOBIRADMIN};
 
 
 #[tokio::test]
@@ -86,6 +86,27 @@ async fn current_user_permissions() -> Result<()> {
             },
         }));
 
+    // The Tobira admin role grants all Tobira permissions, but does not make
+    // the user an Opencast admin.
+    api.query(query).as_user(&TOBIRADMIN)
+        .run().await?
+        .assert_ok(json!({
+            "currentUser": {
+                "username": "tobiradmin",
+                "displayName": "Tobira Admin",
+                "userRole": "ROLE_USER_TOBIRADMIN",
+                "canUpload": true,
+                "canUseStudio": true,
+                "canUseEditor": true,
+                "canCreateUserRealm": true,
+                "canFindUnlisted": true,
+                "canCreateSeries": true,
+                "canCreatePlaylists": true,
+                "isTobiraAdmin": true,
+                "isAdmin": false,
+            },
+        }));
+
     api.query(query).as_user(&ADMIN)
         .run().await?
         .assert_ok(json!({
@@ -102,6 +123,25 @@ async fn current_user_permissions() -> Result<()> {
                 "canCreatePlaylists": true,
                 "isTobiraAdmin": true,
                 "isAdmin": true,
+            },
+        }));
+
+    Ok(())
+}
+
+#[tokio::test]
+async fn current_user_data() -> Result<()> {
+    let api = TestApi::new().await?;
+
+    // Test users have no email and no custom user realm handle, which then
+    // defaults to the username.
+    api.query("{ currentUser { roles email userRealmHandle } }").as_user(&JOSE_STUDENT)
+        .run().await?
+        .assert_ok_unordered(json!({
+            "currentUser": {
+                "roles": ["ROLE_STUDENT", "ROLE_USER_JOSE", "ROLE_ANONYMOUS", "ROLE_USER"],
+                "email": null,
+                "userRealmHandle": "jose",
             },
         }));
 
