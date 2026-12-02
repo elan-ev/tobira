@@ -24,6 +24,7 @@ base64 = "0.23.1"
 bstr = "1.4.0"
 bunt = "0.2.7"
 bytes = "1"
+cel = { version = "0.16.1", default-features = false, features = ["regex", "ext_encoders"] }
 chrono = { version = "0.4", default-features = false, features = ["serde", "std"] }
 clap = { version = "4.2.2", features = ["derive", "string"] }
 confique = { version = "0.4.1", features = ["toml"] }
