@@ -6,7 +6,7 @@ use serde::{Deserialize, Deserializer, de::Error};
 
 use crate::{model::TranslatedString, prelude::*, util::HttpUrl};
 
-use super::JwtConfig;
+use super::{JwtConfig, oidc::OidcConfig};
 
 
 /// Authentification and authorization
@@ -59,6 +59,10 @@ pub(crate) struct AuthConfig {
     #[config(nested)]
     pub(crate) login_page: LoginPageConfig,
 
+    /// Configuration for auth sources.
+    #[config(nested)]
+    pub(crate) src: AuthSrcConfig,
+
     /// JWT configuration. See documentation for more information.
     #[config(nested)]
     pub(crate) jwt: JwtConfig,
@@ -107,18 +111,19 @@ impl AuthConfig {
 
         let session_sources_defined = false
             || self.session.from_login_credentials != LoginCredentialsHandler::None
-            || self.session.from_session_endpoint != SessionEndpointHandler::None;
+            || self.session.from_session_endpoint != SessionEndpointHandler::None
+            || self.src.oidc.enabled;
         if self.source == AuthSource::TobiraSession {
             if !session_sources_defined {
                 bail!("'auth.source' is 'tobira-session', but no way to create \
                     sessions is configured: set 'auth.session.from_login_credentials' \
-                    or 'auth.session.from_session_endpoint'");
+                    or 'auth.session.from_session_endpoint' or 'auth.src.oidc'");
             }
         } else {
             if session_sources_defined {
                 bail!("'auth.source' is not 'tobira-session', but \
                     'auth.session.from_login_credentials' or \
-                    'auth.session.from_session_endpoint' is set.");
+                    'auth.session.from_session_endpoint' or 'oidc.enabled' is set.");
             }
         }
 
@@ -186,6 +191,11 @@ pub(crate) struct LoginPageConfig {
     pub(crate) note: Option<TranslatedString>,
 }
 
+#[derive(Debug, Clone, confique::Config)]
+pub(crate) struct AuthSrcConfig {
+    #[config(nested)]
+    pub(crate) oidc: OidcConfig,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(try_from = "String")]

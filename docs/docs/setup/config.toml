@@ -379,6 +379,31 @@
 #note =
 
 
+# Configuration for auth sources.
+[auth.src]
+[auth.src.oidc]
+# Whether OIDC is enabled. Note: in the future, the auth config will change
+# and OIDC will be enabled differently.
+#
+# Default value: false
+#enabled = false
+
+# Base URL to the issuer/IdP, e.g. `https://foo.com/realms/bar`. Note
+# that these URLs basically never have a trailing `/`.
+#issuer_url =
+
+# The client identifier registered with the identity provider.
+#client_id =
+
+# The secret to authenticate against the identity provider.
+#client_secret =
+
+# List of scopes to request from the provider. Must include `openid`.
+#
+# Default value: "openid profile email"
+#scope = "openid profile email"
+
+
 # JWT configuration. See documentation for more information.
 [auth.jwt]
 # Signing algorithm for JWTs.
