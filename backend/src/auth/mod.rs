@@ -42,7 +42,7 @@ pub(crate) use self::{
     session_id::SessionId,
     jwt::{JwtConfig, JwtContext},
     user::{User, UserData},
-    handlers::{handle_post_session, handle_delete_session, handle_post_login},
+    handlers::{handle_post_session, handle_delete_session, handle_post_login, handle_logout},
 };
 
 

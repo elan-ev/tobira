@@ -69,8 +69,9 @@ In most configurations your auth setup is going to have to provide Tobira with c
 You can use your own login page by setting `auth.login_link`, which makes the login button link to the specified URL.
 If unset, Tobira's built-in login page is used.
 
-Tobira's logout button will send a `DELETE /~session` request (to delete the current session) if `auth.source` is set to `"tobira-session"`.
-If `auth.logout_link` is set, then the logout button will link to that URL.
+Tobira's logout button sends the browser to `POST /~logout`.
+If `auth.source` is set to `"tobira-session"`, Tobira deletes the current session there.
+In all cases, the user is then redirected to `auth.logout_link`, or to the home page if that is not set.
 
 ### Built-in login page
 

@@ -26,7 +26,10 @@ pub(crate) struct AuthConfig {
     /// (not via `<a>`, but through JavaScript) links to Tobira's own login page.
     pub(crate) login_link: Option<String>,
 
-    /// Link of the logout button.
+    /// Where users are sent to when they click the logout button. If Tobira's
+    /// session management is used, the session is deleted first. If not set,
+    /// users are sent to the home page. Can be a full URL or a path starting
+    /// with `/`.
     pub(crate) logout_link: Option<String>,
 
     /// A shared secret for **trusted** external applications. Send this value

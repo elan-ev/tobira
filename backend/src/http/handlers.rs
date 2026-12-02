@@ -61,6 +61,10 @@ pub(super) async fn handle(req: Request<Incoming>, ctx: Arc<Context>) -> Respons
             register_req!(HttpReqCategory::Logout);
             auth::handle_delete_session(req, &ctx).await
         },
+        "/~logout" if method == Method::POST => {
+            register_req!(HttpReqCategory::Logout);
+            auth::handle_logout(req, &ctx).await
+        },
 
         // From this point on, we only support GET and HEAD requests. All others
         // will result in 404.
@@ -311,7 +315,7 @@ impl CommonHeadersExt for hyper::http::response::Builder {
                 .collect::<Vec<_>>()
                 .join(" ")
         } else {
-            "'none'".into()
+            String::new()
         };
 
         // TODO: when this is fixed, use `format_args!` to avoid the useless
@@ -345,7 +349,11 @@ impl CommonHeadersExt for hyper::http::response::Builder {
         //   we don't know where these m3u8 files live, we have to allow
         //   everything here.
         //
-        // - `form-actions` are needed for the JWT-based pre-authentication to work.
+        // - `form-action`: `'self'` is needed for the logout button, which is a
+        //   form posting to `/~logout`. The others are needed for the JWT-based
+        //   pre-authentication to work. Note that at least Chromium also
+        //   applies this directive to all redirects following a form
+        //   submission (see `response::forwarding_page`).
         //
         // TODO: check if configuring allowed hosts for `img-src`, `media-src`
         // and `font-src` is an option. Then again, admins can also
@@ -359,7 +367,7 @@ impl CommonHeadersExt for hyper::http::response::Builder {
             style-src 'self' 'unsafe-inline'; \
             connect-src *; \
             worker-src blob: 'self'; \
-            form-action {redirect_actions}; \
+            form-action 'self' {redirect_actions}; \
         ");
 
         self.header("Content-Security-Policy", value)

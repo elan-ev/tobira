@@ -1,6 +1,6 @@
 use std::unreachable;
 
-use hyper::{body::Incoming, StatusCode, Request, http::HeaderValue};
+use hyper::{body::Incoming, HeaderMap, StatusCode, Request, http::HeaderValue};
 
 use crate::{
     auth::config::LoginCredentialsHandler,
@@ -47,10 +47,66 @@ pub(crate) async fn handle_post_session(
 
 /// Handles DELETE requests to `/~session`.
 ///
-/// This checks for the session cookie. If it exists, tries to remove that
-/// session from the DB. If it does not exist in the DB, this is ignored. DB
-/// errors are also ignored. So in any case, the session cookie is then removed
-/// by responding with a fitting `set-cookie` header.
+/// This removes the session from the DB (see `remove_session`) and then
+/// removes the session cookie by responding with a fitting `set-cookie` header.
+///
+/// Tobira's logout button uses `POST /~logout` instead. This route is kept for
+/// external scripts.
+pub(crate) async fn handle_delete_session(req: Request<Incoming>, ctx: &Context) -> Response {
+    if ctx.config.auth.source != AuthSource::TobiraSession {
+        warn!("Got DELETE /~session request, but due to 'auth.source', this endpoint is disabled");
+        return http::response::not_found();
+    }
+
+    remove_session(req.headers(), ctx).await;
+
+    Response::builder()
+        .status(StatusCode::NO_CONTENT)
+        .header("set-cookie", SessionId::unset_cookie().to_string())
+        .body(ByteBody::empty())
+        .unwrap()
+}
+
+/// Handles POST requests to `/~logout`, which is what Tobira's logout button
+/// sends (as form submission, so the browser navigates here).
+///
+/// If Tobira's session management is used, the session is removed from the DB
+/// (see `remove_session`) and the session cookie is removed. In all cases, the
+/// user is then sent to `auth.logout_link`, or to the home page if that is
+/// not set.
+///
+/// This must not be reachable via GET: the session cookie is `SameSite=Lax`
+/// and thus sent for GET requests triggered by other sites, which could then
+/// log out users.
+pub(crate) async fn handle_logout(req: Request<Incoming>, ctx: &Context) -> Response {
+    let mut response = match &ctx.config.auth.logout_link {
+        // The home page is always the same origin, so a normal redirect works.
+        None => Response::builder()
+            .status(StatusCode::SEE_OTHER)
+            .header(hyper::header::LOCATION, "/")
+            .body(ByteBody::empty())
+            .unwrap(),
+
+        // The logout link might point (or redirect) to a different origin, for
+        // which a normal redirect does not work: see `forwarding_page`.
+        Some(link) => http::response::forwarding_page(link),
+    };
+
+    if ctx.config.auth.source == AuthSource::TobiraSession {
+        remove_session(req.headers(), ctx).await;
+        let cookie = SessionId::unset_cookie().to_string();
+        response.headers_mut().insert(
+            hyper::header::SET_COOKIE,
+            HeaderValue::try_from(cookie).expect("session cookie is not a valid header value"),
+        );
+    }
+
+    response
+}
+
+/// Checks for the session cookie. If it exists, tries to remove that session
+/// from the DB. If it does not exist in the DB, this is ignored. DB errors are
+/// also ignored. So callers can remove the session cookie in any case.
 ///
 /// Consider someone on a public computer: they want to delete the local session
 /// cookie when they leave it. That's the important thing, not whether the
@@ -60,30 +116,14 @@ pub(crate) async fn handle_post_session(
 /// settings. That's the proper tool to remove sessions. Still:
 ///
 /// TODO: maybe notify the user about these failures?
-pub(crate) async fn handle_delete_session(req: Request<Incoming>, ctx: &Context) -> Response {
-    if ctx.config.auth.source != AuthSource::TobiraSession {
-        warn!("Got DELETE /~session request, but due to 'auth.source', this endpoint is disabled");
-        return http::response::not_found();
-    }
-
-    let response = Response::builder()
-        .status(StatusCode::NO_CONTENT)
-        .header("set-cookie", SessionId::unset_cookie().to_string())
-        .body(ByteBody::empty())
-        .unwrap();
-
-
-    let session_id = match SessionId::from_headers(req.headers()) {
-        None => {
-            warn!("DELETE request to /~session without session cookie");
-            return response;
-        }
-        Some(id) => id,
+async fn remove_session(headers: &HeaderMap, ctx: &Context) {
+    let Some(session_id) = SessionId::from_headers(headers) else {
+        warn!("Request to delete session without session cookie");
+        return;
     };
 
-    let db = match db::get_conn_or_service_unavailable(&ctx.db_pool).await {
-        Err(_) => return response,
-        Ok(db) => db,
+    let Ok(db) = db::get_conn_or_service_unavailable(&ctx.db_pool).await else {
+        return;
     };
 
     match session_id.remove_from_db(&db).await {
@@ -91,8 +131,6 @@ pub(crate) async fn handle_delete_session(req: Request<Incoming>, ctx: &Context)
         Ok(None) => warn!("Session not found in DB during logout"),
         Err(e) => error!("DB error when removing session from DB: {}", e),
     }
-
-    response
 }
 
 const USERID_FIELD: &str = "userid";
