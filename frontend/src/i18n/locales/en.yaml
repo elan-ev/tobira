@@ -72,7 +72,7 @@ errors:
     access-denied: >
       <strong>Login failed</strong>: external authentication was denied.
     internal-error: >
-      <strong>Login failed</strong>: an internal OIDC error occured.  This is
+      <strong>Login failed</strong>: an internal OIDC error occured. This is
       very likely not your fault. You can try again later or contact a system
       administrator.
     temporarily-unavailable: >
