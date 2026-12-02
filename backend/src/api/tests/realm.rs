@@ -306,14 +306,12 @@ async fn realm_admin_role_without_moderator_role() -> Result<()> {
     let animals = add!(api.db, realm { name: "Animals", admin_roles: &["ROLE_STAFF"] })?;
     add!(api.db, realm { name: "Cats", parent: animals.key() })?;
 
-    // BUG: page admin rights do not imply moderator rights, so this page
-    // admin can delete or move the realm, but cannot edit its content or add
-    // sub-pages. `canCurrentUserModerate` should be `true`.
-    let admin_only = json!({ "isCurrentUserPageAdmin": true, "canCurrentUserModerate": false });
+    // Page admin rights imply moderator rights.
+    let admin = json!({ "isCurrentUserPageAdmin": true, "canCurrentUserModerate": true });
     let none = json!({ "isCurrentUserPageAdmin": false, "canCurrentUserModerate": false });
     api.query(PERMISSIONS).as_user(&SABINE_INSTRUCTOR)
         .run().await?
-        .assert_ok(json!({ "root": none, "animals": admin_only, "cats": admin_only }));
+        .assert_ok(json!({ "root": none, "animals": admin, "cats": admin }));
 
     Ok(())
 }

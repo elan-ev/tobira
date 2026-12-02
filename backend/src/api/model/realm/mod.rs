@@ -383,10 +383,10 @@ impl Realm {
     }
 
     /// Returns whether the current user has the rights to add sub-pages and edit realm content
-    /// and non-critical settings.
+    /// and non-critical settings. Page admins always have these rights.
     fn can_current_user_moderate(&self, context: &Context) -> bool {
-        context.auth.is_global_page_moderator(&context.config.auth)
-            || self.is_current_user_owner(context)
+        self.is_current_user_page_admin(context)
+            || context.auth.is_global_page_moderator(&context.config.auth)
             || context.auth.overlaps_roles(&self.flattened_moderator_roles)
     }
 }
