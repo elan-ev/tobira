@@ -130,7 +130,7 @@ export const ManageVideoListContent = <TMutation extends VideoListMutationParams
 
     const hasChanges = items.some(e => e.action !== "none") || isOrderChanged();
 
-    useNavBlocker(() => hasChanges || inFlight);
+    useNavBlocker(hasChanges || inFlight);
 
     const user = useUser();
     if (!isRealUser(user)) {

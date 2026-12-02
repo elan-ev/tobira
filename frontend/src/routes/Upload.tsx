@@ -251,7 +251,7 @@ const UploadMain: React.FC<UploadMainProps> = ({ knownRoles, preselectedSeries }
         }
     });
 
-    useNavBlocker(() => !!uploadState.current
+    useNavBlocker(!!uploadState.current
         && !["done", "cancelled"].includes(uploadState.current.state));
 
     // Get user info
