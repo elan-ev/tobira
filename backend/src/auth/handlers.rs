@@ -9,7 +9,9 @@ use crate::{
     prelude::*,
     util::{download_body, ByteBody},
 };
-use super::{config::SessionEndpointHandler, AuthSource, SessionId, User};
+use super::{
+    config::SessionEndpointHandler, session_id::RemovedSession, AuthSource, SessionId, User,
+};
 
 
 /// Handles POST requests to `/~session`.
@@ -71,15 +73,42 @@ pub(crate) async fn handle_delete_session(req: Request<Incoming>, ctx: &Context)
 /// sends (as form submission, so the browser navigates here).
 ///
 /// If Tobira's session management is used, the session is removed from the DB
-/// (see `remove_session`) and the session cookie is removed. In all cases, the
-/// user is then sent to `auth.logout_link`, or to the home page if that is
-/// not set.
+/// (see `remove_session`) and the session cookie is removed. The user is then
+/// sent to one of these, in that order:
+/// - `auth.logout_link`, if set.
+/// - The IdP's logout page, if the session was created via OIDC login and
+///   the user should also be logged out there.
+/// - The home page.
 ///
-/// This must not be reachable via GET: the session cookie is `SameSite=Lax`
-/// and thus sent for GET requests triggered by other sites, which could then
-/// log out users.
+/// Other sites must not be able to log out users by sending them here:
+/// - This must not be reachable via GET: the session cookie is `SameSite=Lax`
+///   and thus sent for GET requests triggered by other sites.
+/// - For POST requests triggered by other sites, the session cookie is not
+///   sent. But browsers still apply `set-cookie` headers of the response, so
+///   the cookie is only removed if the request contained it.
 pub(crate) async fn handle_logout(req: Request<Incoming>, ctx: &Context) -> Response {
-    let mut response = match &ctx.config.auth.logout_link {
+    let uses_sessions = ctx.config.auth.source == AuthSource::TobiraSession;
+    let has_session_cookie = super::all_cookies_of(req.headers())
+        .any(|cookie| cookie.name() == super::SESSION_COOKIE);
+
+    // The session is removed first. So if anything goes wrong afterwards
+    // (e.g. with the IdP), the user is at least logged out of Tobira.
+    let removed_session = if uses_sessions {
+        remove_session(req.headers(), ctx).await
+    } else {
+        None
+    };
+
+    // Figure out where to send the user, with `None` meaning the home page.
+    // Only sessions created via OIDC login have an ID token.
+    let oidc_id_token = removed_session.and_then(|session| session.oidc_id_token);
+    let target = match (&ctx.config.auth.logout_link, oidc_id_token) {
+        (Some(link), _) => Some(link.clone()),
+        (None, Some(id_token)) => super::oidc::provider_logout_url(&id_token, ctx).await,
+        (None, None) => None,
+    };
+
+    let mut response = match target {
         // The home page is always the same origin, so a normal redirect works.
         None => Response::builder()
             .status(StatusCode::SEE_OTHER)
@@ -87,13 +116,12 @@ pub(crate) async fn handle_logout(req: Request<Incoming>, ctx: &Context) -> Resp
             .body(ByteBody::empty())
             .unwrap(),
 
-        // The logout link might point (or redirect) to a different origin, for
+        // The target might point (or redirect) to a different origin, for
         // which a normal redirect does not work: see `forwarding_page`.
-        Some(link) => http::response::forwarding_page(link),
+        Some(target) => http::response::forwarding_page(&target),
     };
 
-    if ctx.config.auth.source == AuthSource::TobiraSession {
-        remove_session(req.headers(), ctx).await;
+    if uses_sessions && has_session_cookie {
         let cookie = SessionId::unset_cookie().to_string();
         response.headers_mut().insert(
             hyper::header::SET_COOKIE,
@@ -106,7 +134,8 @@ pub(crate) async fn handle_logout(req: Request<Incoming>, ctx: &Context) -> Resp
 
 /// Checks for the session cookie. If it exists, tries to remove that session
 /// from the DB. If it does not exist in the DB, this is ignored. DB errors are
-/// also ignored. So callers can remove the session cookie in any case.
+/// also ignored. So callers can remove the session cookie in any case. Returns
+/// the removed session, if any.
 ///
 /// Consider someone on a public computer: they want to delete the local session
 /// cookie when they leave it. That's the important thing, not whether the
@@ -116,20 +145,26 @@ pub(crate) async fn handle_logout(req: Request<Incoming>, ctx: &Context) -> Resp
 /// settings. That's the proper tool to remove sessions. Still:
 ///
 /// TODO: maybe notify the user about these failures?
-async fn remove_session(headers: &HeaderMap, ctx: &Context) {
+async fn remove_session(headers: &HeaderMap, ctx: &Context) -> Option<RemovedSession> {
     let Some(session_id) = SessionId::from_headers(headers) else {
         warn!("Request to delete session without session cookie");
-        return;
+        return None;
     };
 
-    let Ok(db) = db::get_conn_or_service_unavailable(&ctx.db_pool).await else {
-        return;
-    };
-
+    let db = db::get_conn_or_service_unavailable(&ctx.db_pool).await.ok()?;
     match session_id.remove_from_db(&db).await {
-        Ok(Some(username)) => debug!("Removed session for '{}' from DB", username),
-        Ok(None) => warn!("Session not found in DB during logout"),
-        Err(e) => error!("DB error when removing session from DB: {}", e),
+        Ok(Some(session)) => {
+            debug!("Removed session for '{}' from DB", session.username);
+            Some(session)
+        }
+        Ok(None) => {
+            warn!("Session not found in DB during logout");
+            None
+        }
+        Err(e) => {
+            error!("DB error when removing session from DB: {}", e);
+            None
+        }
     }
 }
 
@@ -223,7 +258,7 @@ pub(crate) async fn handle_post_login(req: Request<Incoming>, ctx: &Context) -> 
 
 /// Creates a session for the given user and persists it in the DB.
 async fn create_session(user: User, ctx: &Context) -> Result<Response, Response> {
-    let cookie = super::create_session_with_cookies(user, ctx).await?;
+    let cookie = super::create_session_with_cookies(user, None, ctx).await?;
 
     Response::builder()
         .status(StatusCode::NO_CONTENT)

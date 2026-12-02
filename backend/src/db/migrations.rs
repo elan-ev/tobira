@@ -384,4 +384,5 @@ static MIGRATIONS: Lazy<BTreeMap<u64, Migration>> = include_migrations![
     49: "bookmarks",
     50: "group-permissions",
     51: "video-block-show-metadata-constraint",
+    52: "session-oidc-id-token",
 ];

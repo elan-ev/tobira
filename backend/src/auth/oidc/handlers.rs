@@ -135,6 +135,7 @@ pub(crate) async fn handle_callback(
         debug!("failed to do fetch OIDC token: {e:?}");
         redirect_to_error_page_custom("tobira:token_exchange_failed")
     })?;
+    let raw_id_token = tokens.raw_id_token.clone();
     let claims = idp::fetch_userinfo(tokens, &discover_info, ctx).await.map_err(|e| {
         debug!("failed to fetch OIDC userinfo: {e:?}");
         redirect_to_error_page_custom("tobira:userinfo_failed")
@@ -161,8 +162,9 @@ pub(crate) async fn handle_callback(
         redirect_to_error_page_custom(code)
     })?;
 
-    // All worked -> create user session
-    let cookie = create_session_with_cookies(user, ctx).await?;
+    // All worked -> create user session. The ID token is stored with it as it's
+    // needed when the user logs out.
+    let cookie = create_session_with_cookies(user, Some(&raw_id_token), ctx).await?;
 
     Response::builder()
         .status(StatusCode::FOUND)

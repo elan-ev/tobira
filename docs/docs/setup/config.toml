@@ -407,6 +407,22 @@
 # Default value: "openid profile email"
 #scope = "openid profile email"
 
+# What happens when a user who logged in via OIDC logs out of Tobira.
+# - "provider": the Tobira session is deleted and the user is then sent
+#   to the IdP to be logged out there as well. Afterwards, the IdP sends
+#   the user back to Tobira: for that, Tobira's URL with path `/` (e.g.
+#   `https://tobira.my-uni.edu/`) has to be registered at the IdP as
+#   "post logout redirect URI". If the IdP does not support this kind of
+#   logout, users are only logged out of Tobira.
+# - "local": only the Tobira session is deleted. The user stays logged in
+#   at the IdP, so clicking "login" again likely logs them in without
+#   asking for a password.
+#
+# Ignored if `auth.logout_link` is set.
+#
+# Default value: "provider"
+#logout = "provider"
+
 # Defines how to build a Tobira user from the data the IdP provides
 # (claims). Each value is a CEL expression (see https://cel.dev) that is
 # evaluated on every login. If evaluating any expression fails (e.g. due

@@ -29,6 +29,21 @@ pub(crate) struct OidcConfig {
     )]
     pub(crate) scope: String,
 
+    /// What happens when a user who logged in via OIDC logs out of Tobira.
+    /// - "provider": the Tobira session is deleted and the user is then sent
+    ///   to the IdP to be logged out there as well. Afterwards, the IdP sends
+    ///   the user back to Tobira: for that, Tobira's URL with path `/` (e.g.
+    ///   `https://tobira.my-uni.edu/`) has to be registered at the IdP as
+    ///   "post logout redirect URI". If the IdP does not support this kind of
+    ///   logout, users are only logged out of Tobira.
+    /// - "local": only the Tobira session is deleted. The user stays logged in
+    ///   at the IdP, so clicking "login" again likely logs them in without
+    ///   asking for a password.
+    ///
+    /// Ignored if `auth.logout_link` is set.
+    #[config(default = "provider")]
+    pub(crate) logout: LogoutMode,
+
     // TODO: the description below should mainly move into the general docs, and
     // not repeated for every mapping section then.
     /// Defines how to build a Tobira user from the data the IdP provides
@@ -127,6 +142,18 @@ impl OidcConfig {
     pub(super) fn unwrap_mapping(&self) -> &Mapping {
         self.mapping.as_ref().expect("oidc.mapping not set")
     }
+}
+
+
+/// What a logout from Tobira does for users who logged in via OIDC.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum LogoutMode {
+    /// The user is also logged out of the IdP.
+    Provider,
+
+    /// Only the Tobira session is deleted.
+    Local,
 }
 
 

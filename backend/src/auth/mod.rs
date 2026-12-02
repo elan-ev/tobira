@@ -358,7 +358,13 @@ impl User {
 
     /// Creates a new session for this user and persists it in the database.
     /// Should only be called if the auth mode is `LoginProxy`.
-    pub(crate) async fn persist_new_session(&self, db: &Client) -> Result<SessionId, PgError> {
+    ///
+    /// `oidc_id_token` is the raw ID token if the user logged in via OIDC.
+    pub(crate) async fn persist_new_session(
+        &self,
+        oidc_id_token: Option<&str>,
+        db: &Client,
+    ) -> Result<SessionId, PgError> {
         let session_id = SessionId::new();
 
         // A collision is so unfathomably unlikely that we don't check for it
@@ -369,11 +375,12 @@ impl User {
         db.execute_raw(
             "insert into \
                 user_sessions (id, username, display_name, roles, user_role, \
-                    email, user_realm_handle) \
-                values ($1, $2, $3, $4, $5, $6, $7)",
+                    email, user_realm_handle, oidc_id_token) \
+                values ($1, $2, $3, $4, $5, $6, $7, $8)",
             dbargs![
                 &session_id, &self.username, &self.display_name,
                 &roles, &self.user_role, &self.email, &self.user_realm_handle,
+                &oidc_id_token,
             ],
         ).await?;
 
@@ -531,14 +538,17 @@ fn all_cookies_of(headers: &HeaderMap) -> impl Iterator<Item = Cookie<'_>> {
         .filter_map(|r| r.ok()) // Ignore unparsable cookies
 }
 
+/// Creates a session for the given user and returns the cookie to set.
+/// `oidc_id_token` is the raw ID token if the user logged in via OIDC.
 async fn create_session_with_cookies(
     user: User,
+    oidc_id_token: Option<&str>,
     ctx: &Context,
 ) -> Result<Cookie<'static>, Response> {
     // TODO: check if a user is already logged in? And remove that session then?
 
     let db = db::get_conn_or_service_unavailable(&ctx.db_pool).await?;
-    let session_id = user.persist_new_session(&db).await.map_err(|e| {
+    let session_id = user.persist_new_session(oidc_id_token, &db).await.map_err(|e| {
         error!("DB query failed when adding new user session: {}", e);
         http::response::internal_server_error()
     })?;

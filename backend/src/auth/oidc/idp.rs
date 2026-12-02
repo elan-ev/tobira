@@ -1,5 +1,7 @@
 //! Function to talk directly to the IdP.
 
+use std::sync::Once;
+
 use hyper::{Method, Request, Uri, body::Incoming, header, http::HeaderValue};
 use jwtea::{Jwks, RawJwt};
 use secrecy::ExposeSecret;
@@ -10,7 +12,9 @@ use crate::{
     prelude::*,
     util::{ByteBody, FullBodyExt, HttpUrl, download_body},
 };
-use super::{OidcConfig, query_params, callback_url};
+use super::{
+    OidcConfig, callback_url, config::LogoutMode, post_logout_redirect_url, query_params,
+};
 
 
 type JsonMap = serde_json::Map<String, serde_json::Value>;
@@ -40,6 +44,11 @@ impl Claims {
 pub(super) struct Tokens {
     /// All claims of the verified ID token.
     id_token: JsonMap,
+
+    /// The verified ID token exactly as the IdP sent it. It is needed later
+    /// for logging the user out of the IdP.
+    pub(super) raw_id_token: String,
+
     access_token: String,
 }
 
@@ -98,7 +107,11 @@ pub(super) async fn fetch_token(
         unreachable!("ID token payload did not serialize as object");
     };
 
-    Ok(Tokens { id_token, access_token: body.access_token })
+    Ok(Tokens {
+        id_token,
+        raw_id_token: body.id_token.into_inner(),
+        access_token: body.access_token,
+    })
 }
 
 /// Requests more information about the user from the userinfo endpoint and
@@ -255,11 +268,18 @@ pub(super) struct DiscoveryInfo {
     /// > https scheme and MAY contain port, path, and query parameter
     /// > components.
     userinfo_endpoint: Option<HttpUrl>,
+
+    /// URL the user can be sent to in order to log them out of the IdP. Only
+    /// exists if the IdP supports "RP-Initiated Logout".
+    ///
+    /// See https://openid.net/specs/openid-connect-rpinitiated-1_0.html#OPMetadata
+    end_session_endpoint: Option<HttpUrl>,
 }
 
 impl DiscoveryInfo {
     pub(super) async fn fetch(ctx: &Context) -> Result<Self> {
-        let issuer = ctx.config.auth.src.oidc.unwrap_issuer_url();
+        let config = &ctx.config.auth.src.oidc;
+        let issuer = config.unwrap_issuer_url();
         let url = issuer.discovery_url();
 
         trace!(%url, "fetching OIDC discovery info");
@@ -279,6 +299,16 @@ impl DiscoveryInfo {
             );
         }
 
+        // Tell the admin (once) that the configured logout cannot work.
+        if config.logout == LogoutMode::Provider && out.end_session_endpoint.is_none() {
+            static WARNED: Once = Once::new();
+            WARNED.call_once(|| warn!(
+                "'auth.src.oidc.logout' is \"provider\", but the IdP does not support that \
+                    (no 'end_session_endpoint' in its OpenID configuration). Users are \
+                    only logged out of Tobira.",
+            ));
+        }
+
         // We do not verify the other things demanded by the spec (e.g. https,
         // no query) since we need to trust the IdP anyway.
         Ok(out)
@@ -289,6 +319,21 @@ impl DiscoveryInfo {
         let mut out = self.authorization_endpoint.clone();
         out.query_pairs_mut().extend_pairs(params);
         out
+    }
+
+    /// URL the user has to be sent to in order to be logged out of the IdP.
+    /// `id_token` is the raw ID token from when the user logged in. Returns
+    /// `None` if the IdP does not support this.
+    ///
+    /// See https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RPLogout
+    pub(super) fn logout_url(&self, id_token: &str, ctx: &Context) -> Option<HttpUrl> {
+        let mut out = self.end_session_endpoint.clone()?;
+        out.query_pairs_mut().extend_pairs([
+            ("id_token_hint", id_token),
+            ("client_id", ctx.config.auth.src.oidc.unwrap_client_id()),
+            ("post_logout_redirect_uri", &post_logout_redirect_url(ctx).to_string()),
+        ]);
+        Some(out)
     }
 
     async fn fetch_jwks(&self, ctx: &Context) -> Result<Vec<jwtea::VerifyingKey>> {
