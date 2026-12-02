@@ -129,9 +129,7 @@ async fn playlist_entries() -> Result<()> {
                 "entries": [
                     event("Public"),
                     not_allowed,
-                    // BUG: preview access is ignored for playlist entries, unlike for
-                    // series entries and `eventById`. Should be `event("Preview")`.
-                    not_allowed,
+                    event("Preview"),
                     missing,
                 ],
             },

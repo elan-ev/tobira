@@ -328,7 +328,7 @@ impl AuthorizedPlaylist {
                     VideoListEntry::Missing(Missing)
                 } else {
                     let event = AuthorizedEvent::from_row(&row, mapping.event);
-                    if !context.auth.overlaps_roles(&event.acl.read_roles) {
+                    if !event.can_be_previewed(&context.auth) {
                         VideoListEntry::NotAllowed(NotAllowed)
                     } else {
                         VideoListEntry::Event(event)
