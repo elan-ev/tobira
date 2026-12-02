@@ -28,8 +28,9 @@ pub(crate) struct AuthConfig {
 
     /// Where users are sent to when they click the logout button. If Tobira's
     /// session management is used, the session is deleted first. If not set,
-    /// users are sent to the home page. Can be a full URL or a path starting
-    /// with `/`.
+    /// users are sent to the home page (or, if they logged in via OIDC, to
+    /// the IdP first: see `auth.src.oidc.logout`). Can be a full URL or a path
+    /// starting with `/`.
     pub(crate) logout_link: Option<String>,
 
     /// A shared secret for **trusted** external applications. Send this value

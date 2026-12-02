@@ -125,6 +125,12 @@ However, it's usually difficult/impossible to configure those systems to send a 
 This route helps in these situations: when a user opens this in the browser, a `POST /~session` request is sent by JavaScript and then the user is redirect to the page they were on when clicking on the login button.
 
 
+## Create sessions via OpenID Connect
+
+Tobira can also log users in via an OpenID Connect identity provider and create a session for them.
+This is described [in its own document](./oidc).
+
+
 ## Delete sessions
 
 The `DELETE /~session` route does exactly that.
