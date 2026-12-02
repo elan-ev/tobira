@@ -7,7 +7,9 @@ use crate::{
     prelude::*,
     testing::db::data::add,
 };
-use super::util::{TestApi, ADMIN, JOSE_STUDENT, ROOT_REALM_ID, SABINE_INSTRUCTOR};
+use super::util::{
+    TestApi, ADMIN, JOSE_STUDENT, ROOT_REALM_ID, SABINE_INSTRUCTOR, TOBIRADMIN,
+};
 
 
 const EVENT_ACCESS: &str = "query ($id: ID!) {
@@ -51,6 +53,14 @@ async fn event_read_access() -> Result<()> {
         .run().await?
         .assert_ok(json!({
             "currentUser": { "username": "jose" },
+            "eventByOpencastId": { "__typename": "NotAllowed" },
+        }));
+
+    // Tobira admins are not Opencast admins, so they only get access via roles.
+    api.query(query).vars(&vars).as_user(&TOBIRADMIN)
+        .run().await?
+        .assert_ok(json!({
+            "currentUser": { "username": "tobiradmin" },
             "eventByOpencastId": { "__typename": "NotAllowed" },
         }));
 

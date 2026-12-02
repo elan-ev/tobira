@@ -7,7 +7,9 @@ use crate::{
     prelude::*,
     testing::db::data::add,
 };
-use super::util::{TestApi, ADMIN, JOSE_STUDENT, ROOT_REALM_ID, SABINE_INSTRUCTOR};
+use super::util::{
+    TestApi, ADMIN, JOSE_STUDENT, ROOT_REALM_ID, SABINE_INSTRUCTOR, TOBIRADMIN,
+};
 
 
 #[tokio::test]
@@ -30,7 +32,8 @@ async fn playlist_read_access() -> Result<()> {
     }";
     let vars = json!({ "id": playlist.id(), "ocId": "secret-playlist" });
 
-    for user in [None, Some(&JOSE_STUDENT)] {
+    // Tobira admins are not Opencast admins, so they only get access via roles.
+    for user in [None, Some(&JOSE_STUDENT), Some(&TOBIRADMIN)] {
         let mut query = api.query(query).vars(&vars);
         if let Some(user) = user {
             query = query.as_user(user);

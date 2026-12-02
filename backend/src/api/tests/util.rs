@@ -29,6 +29,13 @@ pub(crate) const ADMIN: TestUser = TestUser {
     roles: &["ROLE_ADMIN", "ROLE_SUDO"],
 };
 
+/// Test user `tobiradmin` ("Tobira Admin") with role `ROLE_TOBIRA_ADMIN`.
+pub(crate) const TOBIRADMIN: TestUser = TestUser {
+    username: "tobiradmin",
+    display_name: "Tobira Admin",
+    roles: &["ROLE_TOBIRA_ADMIN"],
+};
+
 /// Test user `gustav` ("Gustav Mahler") with roles `ROLE_INSTRUCTOR` and
 /// `ROLE_TOBIRA_GLOBAL_PAGE_ADMIN`.
 pub(crate) const GUSTAV_PAGE_ADMIN: TestUser = TestUser {

@@ -7,7 +7,9 @@ use crate::{
     prelude::*,
     testing::db::data::add,
 };
-use super::util::{TestApi, ADMIN, JOSE_STUDENT, ROOT_REALM_ID, SABINE_INSTRUCTOR};
+use super::util::{
+    TestApi, ADMIN, JOSE_STUDENT, ROOT_REALM_ID, SABINE_INSTRUCTOR, TOBIRADMIN,
+};
 
 
 #[tokio::test]
@@ -58,9 +60,12 @@ async fn series_can_write() -> Result<()> {
     api.query(query).vars(&vars)
         .run().await?
         .assert_ok(json!({ "seriesById": { "canWrite": false } }));
-    api.query(query).vars(&vars).as_user(&JOSE_STUDENT)
-        .run().await?
-        .assert_ok(json!({ "seriesById": { "canWrite": false } }));
+    // Tobira admins are not Opencast admins, so they only get access via roles.
+    for user in [&JOSE_STUDENT, &TOBIRADMIN] {
+        api.query(query).vars(&vars).as_user(user)
+            .run().await?
+            .assert_ok(json!({ "seriesById": { "canWrite": false } }));
+    }
     for user in [&SABINE_INSTRUCTOR, &ADMIN] {
         api.query(query).vars(&vars).as_user(user)
             .run().await?
