@@ -1,14 +1,17 @@
 use serde_json::json;
 
-use crate::prelude::*;
+use crate::{prelude::*, testing::db::data::add};
 use super::util::{TestApi, ADMIN, JOSE_STUDENT, SABINE_INSTRUCTOR};
 
 
 #[tokio::test]
 async fn event_read_access() -> Result<()> {
     let api = TestApi::new().await?;
-    let event = api.db.add_event("Secret", 60, "secret-event", None).await?;
-    api.db.execute("update events set read_roles = '{ROLE_STAFF}' where id = $1", &[&event]).await?;
+    add!(api.db, event {
+        title: "Secret",
+        opencast_id: Some("secret-event"),
+        read_roles: &["ROLE_STAFF"],
+    })?;
 
     let query = r#"query ($id: String!) {
         currentUser { username }

@@ -1,6 +1,6 @@
 use serde_json::json;
 
-use crate::{model::Key, prelude::*};
+use crate::{prelude::*, testing::db::data::add};
 use super::util::{TestApi, GUSTAV_PAGE_ADMIN, JOSE_STUDENT, ROOT_REALM_ID};
 
 
@@ -27,7 +27,7 @@ async fn root_realm() -> Result<()> {
 #[tokio::test]
 async fn realm_by_path() -> Result<()> {
     let api = TestApi::new().await?;
-    api.db.add_realm("Animals", Key(0), "animals").await?;
+    add!(api.db, realm { name: "Animals" })?;
 
     api.query(r#"{ realmByPath(path: "/animals") { name path } }"#)
         .run().await?
