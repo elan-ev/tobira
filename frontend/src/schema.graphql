@@ -227,7 +227,6 @@ input UpdatePlaylistBlock {
 }
 
 input UpdateRealm {
-  parent: ID
   pathSegment: String
 }
 

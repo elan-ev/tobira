@@ -449,11 +449,7 @@ async fn update_realm_invalid() -> Result<()> {
 
     update(Id::realm(Key(9999)), json!({ "pathSegment": "beasts" })).run().await?
         .assert_error(json!({ "kind": "INVALID_INPUT" }));
-    update(animals.id(), json!({ "parent": Id::event(Key(0)) })).run().await?
-        .assert_error(json!({ "kind": "INVALID_INPUT" }));
 
-    update(animals.id(), json!({ "parent": Id::realm(Key(9999)) })).run().await?
-        .assert_error(json!({ "kind": "INVALID_INPUT" }));
     update(animals.id(), json!({ "pathSegment": "plants" })).run().await?
         .assert_error(json!({ "kind": "INVALID_INPUT", "key": "realm.path-collision" }));
     // The frontend checks this as well, so there is no translation key.
@@ -463,54 +459,6 @@ async fn update_realm_invalid() -> Result<()> {
     api.query(r#"{ realmByPath(path: "/animals") { path } }"#)
         .run().await?
         .assert_ok(json!({ "realmByPath": { "path": "/animals" } }));
-
-    Ok(())
-}
-
-#[tokio::test]
-async fn update_realm_parent() -> Result<()> {
-    let api = TestApi::new().await?;
-    let animals = add!(api.db, realm { name: "Animals", moderator_roles: &["ROLE_STUDENT"] })?;
-    let birds = add!(api.db, realm { name: "Birds", parent: animals.key() })?;
-    let crows = add!(api.db, realm { name: "Crows", parent: birds.key() })?;
-
-    // Jose creates a realm, making him its page admin.
-    let response = api.query(ADD_REALM)
-        .vars(json!({ "parent": animals.id(), "name": "Cats", "path": "cats" }))
-        .as_user(&JOSE_STUDENT)
-        .run().await?;
-    response.assert_no_errors();
-    let response = api.query(r#"{ realmByPath(path: "/animals/cats") { id } }"#).run().await?;
-    let cats = response.data["realmByPath"]["id"].clone();
-
-    // BUG: rights on the new parent are not checked. Jose can move his realm
-    // to the top level and into the user realm of someone else, although he
-    // has no moderator rights there.
-    api.query(UPDATE_REALM)
-        .vars(json!({ "id": cats, "set": { "parent": ROOT_REALM_ID } }))
-        .as_user(&JOSE_STUDENT)
-        .run().await?
-        .assert_ok(json!({ "updateRealm": { "path": "/cats" } }));
-    let response = api.query(CREATE_MY_USER_REALM).as_user(&GUSTAV_PAGE_ADMIN).run().await?;
-    let gustav_realm = response.data["createMyUserRealm"]["id"].clone();
-    api.query(UPDATE_REALM)
-        .vars(json!({ "id": cats, "set": { "parent": gustav_realm } }))
-        .as_user(&JOSE_STUDENT)
-        .run().await?
-        .assert_ok(json!({ "updateRealm": { "path": "/@gustav/cats" } }));
-
-    // BUG: cycles are not checked. They only fail because the recursive
-    // `full_path` trigger exceeds Postgres' stack depth limit.
-    api.query(UPDATE_REALM)
-        .vars(json!({ "id": birds.id(), "set": { "parent": birds.id() } }))
-        .as_user(&GUSTAV_PAGE_ADMIN)
-        .run().await?
-        .assert_error(json!({ "kind": "INTERNAL_SERVER_ERROR" }));
-    api.query(UPDATE_REALM)
-        .vars(json!({ "id": birds.id(), "set": { "parent": crows.id() } }))
-        .as_user(&GUSTAV_PAGE_ADMIN)
-        .run().await?
-        .assert_error(json!({ "kind": "INTERNAL_SERVER_ERROR" }));
 
     Ok(())
 }

@@ -298,51 +298,27 @@ impl Realm {
         let db = &context.db;
 
         if realm.is_user_root() {
-            return Err(invalid_input!("cannot move or change path segment of user root realm"));
+            return Err(invalid_input!("cannot change path segment of user root realm"));
         }
 
-        let parent_key = set.parent.map(|parent| id_to_key(parent, "`parent`")).transpose()?;
-        if let Some(parent_key) = parent_key {
-            if Self::load_by_key(parent_key, context).await?.is_none() {
-                return Err(invalid_input!("`parent` realm does not exist"));
-            }
-        }
-
-        // We have to make sure the path is not changed to a reserved one.
+        // We have to make sure the path of top-level realms is not changed to a
+        // reserved one.
         if let Some(path_segment) = &set.path_segment {
-            if context.config.general.reserved_paths().any(|r| path_segment == r) {
-                let err = invalid_input!(
+            let is_reserved = context.config.general.reserved_paths().any(|r| path_segment == r);
+            if realm.parent_key == Some(Key(0)) && is_reserved {
+                return Err(invalid_input!(
                     key = "realm.path-is-reserved",
                     "path is reserved and cannot be used",
-                );
-                match parent_key {
-                    // If the parent is changed to be the root realm, it's an error.
-                    Some(Key(0)) => return Err(err),
-                    // If the parent is changed to something else than the root realm, it's fine.
-                    Some(_) => {}
-                    // If the parent is not changed, we unfortunately need to
-                    // check the DB whether this realm is a top-level one.
-                    None => {
-                        let real_parent = db
-                            .query_one("select parent from realms where id = $1", &[&realm.key])
-                            .await?
-                            .get::<_, Key>(0);
-
-                        if real_parent.0 == 0 {
-                            return Err(err);
-                        }
-                    }
-                }
+                ));
             }
         }
 
         let res = db
             .execute(
                 "update realms set \
-                    parent = coalesce($2, parent), \
-                    path_segment = coalesce($3, path_segment) \
+                    path_segment = coalesce($2, path_segment) \
                     where id = $1",
-                &[&realm.key, &parent_key, &set.path_segment],
+                &[&realm.key, &set.path_segment],
             )
             .await;
         map_db_err!(res, {
@@ -432,7 +408,6 @@ pub(crate) struct ChildIndex {
 
 #[derive(Debug, juniper::GraphQLInputObject)]
 pub(crate) struct UpdateRealm {
-    parent: Option<Id>,
     path_segment: Option<String>,
 }
 
