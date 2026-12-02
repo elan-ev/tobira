@@ -130,7 +130,7 @@ export const PlaylistBlock: React.FC<Props> = ({ playlist, ...props }) => {
         metadata={{
             title,
             description: (props.showMetadata && playlist.description) || undefined,
-            creators: props.showMetadata ? [playlist.creator] : undefined,
+            creators: props.showMetadata && playlist.creator ? [playlist.creator] : undefined,
             canWrite: playlist.canWrite,
         }}
         activeEventId={props.activeEventId}

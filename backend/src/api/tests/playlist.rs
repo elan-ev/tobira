@@ -146,21 +146,19 @@ async fn playlist_entries() -> Result<()> {
     Ok(())
 }
 
-// BUG: `creator` is nullable in the DB (and optional when harvesting), but the
-// API panics when loading a playlist without creator. Should return
-// `creator: null`.
 #[tokio::test]
-#[should_panic(expected = "error deserializing column")]
-async fn playlist_without_creator() {
-    let api = TestApi::new().await.unwrap();
-    let playlist = add!(api.db, playlist { title: "Pets", creator: None }).unwrap();
+async fn playlist_without_creator() -> Result<()> {
+    let api = TestApi::new().await?;
+    let playlist = add!(api.db, playlist { title: "Pets", creator: None })?;
 
     api.query("query ($id: ID!) {
         playlistById(id: $id) { ... on AuthorizedPlaylist { title creator } }
     }")
         .vars(json!({ "id": playlist.id() }))
-        .run().await.unwrap()
+        .run().await?
         .assert_ok(json!({ "playlistById": { "title": "Pets", "creator": null } }));
+
+    Ok(())
 }
 
 #[tokio::test]
