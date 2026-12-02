@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::{
     api::{self, ExecuteError, Id, RootNode},
-    auth::{AuthContext, AuthState, JwtContext, User},
+    auth::{AuthContext, AuthState, JwtContext, User, UserData},
     config::Config,
     db::Transaction,
     model::Key,
@@ -79,7 +79,7 @@ impl TestUser {
 
     pub(crate) fn auth_state(&self) -> AuthState {
         let user_role = self.user_role();
-        let mut user = User {
+        AuthState::User(User::from_data_unchecked(UserData {
             username: self.username.into(),
             display_name: self.display_name.into(),
             email: None,
@@ -89,9 +89,7 @@ impl TestUser {
                 .collect(),
             user_role,
             user_realm_handle: None,
-        };
-        user.add_default_roles();
-        AuthState::User(user)
+        }))
     }
 }
 
