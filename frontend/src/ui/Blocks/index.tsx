@@ -1,8 +1,8 @@
 import React from "react";
 import { graphql, useFragment } from "react-relay/hooks";
-import { match } from "@opencast/appkit";
 import { useTranslation } from "react-i18next";
 import { LuSunrise } from "react-icons/lu";
+import { bug, matchTag, notNullish } from "@opencast/appkit";
 
 import { BlocksData$key } from "./__generated__/BlocksData.graphql";
 import { BlocksRealmData$key } from "./__generated__/BlocksRealmData.graphql";
@@ -65,37 +65,35 @@ export const Block: React.FC<BlockProps> = ({ block: blockRef, realm, edit }) =>
 
     const block = useFragment(graphql`
         fragment BlocksBlockData on Block {
-            id # TODO just querying for the type and fragments bugs out Relay's type generation
-            __typename
-            ... on TitleBlock { ... TitleBlockData }
-            ... on TextBlock { ... TextBlockData }
-            ... on SeriesBlock { ... SeriesBlockData }
-            ... on VideoBlock { ... VideoBlockData }
-            ... on PlaylistBlock { ... PlaylistBlockData }
+            ... on TitleBlock { __typename ... TitleBlockData @alias }
+            ... on TextBlock { __typename ... TextBlockData @alias }
+            ... on SeriesBlock { __typename ... SeriesBlockData @alias }
+            ... on VideoBlock { __typename ... VideoBlockData @alias }
+            ... on PlaylistBlock { __typename ... PlaylistBlockData @alias }
         }
     `, blockRef);
-    const { __typename } = block;
 
     const basePath = path.replace(/\/$/u, "") + "/v";
     return <div>
-        {match(__typename, {
-            "TitleBlock": () => <TitleBlock fragRef={block} />,
-            "TextBlock": () => <TextBlockByQuery fragRef={block} />,
-            "SeriesBlock": () => <SeriesBlockFromBlock
-                fragRef={block}
+        {matchTag(block, "__typename", {
+            "TitleBlock": b => <TitleBlock fragRef={notNullish(b.TitleBlockData)} />,
+            "TextBlock": b => <TextBlockByQuery fragRef={notNullish(b.TextBlockData)} />,
+            "SeriesBlock": b => <SeriesBlockFromBlock
+                fragRef={notNullish(b.SeriesBlockData)}
                 realmPath={path}
                 editMode={edit}
             />,
-            "VideoBlock": () => <VideoBlock
-                fragRef={block}
+            "VideoBlock": b => <VideoBlock
+                fragRef={notNullish(b.VideoBlockData)}
                 realmPath={path}
                 {...{ basePath, edit }}
             />,
-            "PlaylistBlock": () => <PlaylistBlockFromBlock
-                fragRef={block}
+            "PlaylistBlock": b => <PlaylistBlockFromBlock
+                fragRef={notNullish(b.PlaylistBlockData)}
                 realmPath={path}
                 editMode={edit}
             />,
+            "%other": () => bug("unknown block type"),
         })}
     </div>;
 };

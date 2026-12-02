@@ -10,7 +10,7 @@ import { usePlayerShortcuts } from "./PlayerShortcuts";
 
 type PlayerGroupContext = {
     players: Set<Paella>;
-    activePlayer: React.MutableRefObject<Paella | null>;
+    activePlayer: React.RefObject<Paella | null>;
     setActivePlayer: (player: Paella) => void;
     register: (player: Paella) => void;
     unregister: (player: Paella) => void;

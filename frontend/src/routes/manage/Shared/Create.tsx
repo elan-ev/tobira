@@ -19,6 +19,7 @@ import { Form } from "../../../ui/Form";
 import { InputContainer, SubmitButtonWithStatus, TitleLabel } from "../../../ui/metadata";
 import { Input, TextArea } from "../../../ui/Input";
 import { READ_WRITE_ACTIONS } from "../../../util/permissionLevels";
+import { Inertable } from "../../../util";
 
 
 type Metadata = {
@@ -57,7 +58,7 @@ export const CreateVideoList = <TMutation extends MutationParameters>({
     const descriptionFieldId = useId();
     const knownRoles = useFragment(knownRolesFragment, knownRolesRef);
     const [success, setSuccess] = useState(false);
-    const [commitError, setCommitError] = useState<JSX.Element | null>(null);
+    const [commitError, setCommitError] = useState<React.JSX.Element | null>(null);
     const { setNotification } = useNotification();
     const user = useUser();
 
@@ -102,73 +103,75 @@ export const CreateVideoList = <TMutation extends MutationParameters>({
 
     return <>
         {showTitle && <PageTitle title={t(`manage.${kind}.table.create`)} />}
-        <Form
-            noValidate
-            onSubmit={e => e.preventDefault()}
-            {...(commitError && { inert: "true" })}
-            css={{
-                margin: "32px 2px",
-                "label": {
-                    color: "var(--color-neutral90)",
-                },
-                ...commitError && { opacity: 0.7 },
-            }}
-        >
-            {/* Title */}
-            <InputContainer>
-                <TitleLabel htmlFor={titleFieldId} />
-                <Input
-                    id={titleFieldId}
-                    required
-                    error={!!errors.title}
-                    css={{ width: 400, maxWidth: "100%" }}
-                    autoFocus
-                    {...register("title", {
-                        required: t("manage.metadata-form.errors.field-required"),
-                    })}
+        <Inertable isInert={!!commitError}>
+            <Form
+                noValidate
+                onSubmit={e => e.preventDefault()}
+                css={{
+                    margin: "32px 2px",
+                    "label": {
+                        color: "var(--color-neutral90)",
+                    },
+                }}
+            >
+                {/* Title */}
+                <InputContainer>
+                    <TitleLabel htmlFor={titleFieldId} />
+                    <Input
+                        id={titleFieldId}
+                        required
+                        error={!!errors.title}
+                        css={{ width: 400, maxWidth: "100%" }}
+                        autoFocus
+                        {...register("title", {
+                            required: t("manage.metadata-form.errors.field-required"),
+                        })}
+                    />
+                    {boxError(errors.title?.message)}
+                </InputContainer>
+
+                {/* Description */}
+                <InputContainer css={{ maxWidth: 750 }}>
+                    <label htmlFor={descriptionFieldId}>
+                        {t("manage.metadata-form.description")}
+                    </label>
+                    <TextArea id={descriptionFieldId} {...register("description")} />
+                </InputContainer>
+
+                {/* Anything else (currently playlist entries) */}
+                {children}
+
+                {/* ACL */}
+                <InputContainer css={{ maxWidth: 900 }}>
+                    <h2 css={{
+                        marginTop: 32,
+                        marginBottom: 12,
+                        fontSize: 22,
+                    }}>{t("acl.title")}</h2>
+                    <Controller
+                        name="acl"
+                        control={control}
+                        render={({ field }) => <AclSelector
+                            itemType={kind}
+                            userIsRequired
+                            onChange={field.onChange}
+                            acl={field.value}
+                            knownRoles={knownRoles}
+                            permissionLevels={READ_WRITE_ACTIONS}
+                        />}
+                    />
+                </InputContainer>
+
+                {/* Submit button */}
+                <SubmitButtonWithStatus
+                    label={t(`manage.${kind}.table.create`)}
+                    onClick={onSubmit}
+                    disabled={!!commitError || inFlight || !isValid}
+                    success={success && !isDirty}
+                    {...{ inFlight, setSuccess }}
                 />
-                {boxError(errors.title?.message)}
-            </InputContainer>
-
-            {/* Description */}
-            <InputContainer css={{ maxWidth: 750 }}>
-                <label htmlFor={descriptionFieldId}>{t("manage.metadata-form.description")}</label>
-                <TextArea id={descriptionFieldId} {...register("description")} />
-            </InputContainer>
-
-            {/* Anything else (currently playlist entries) */}
-            {children}
-
-            {/* ACL */}
-            <InputContainer css={{ maxWidth: 900 }}>
-                <h2 css={{
-                    marginTop: 32,
-                    marginBottom: 12,
-                    fontSize: 22,
-                }}>{t("acl.title")}</h2>
-                <Controller
-                    name="acl"
-                    control={control}
-                    render={({ field }) => <AclSelector
-                        itemType={kind}
-                        userIsRequired
-                        onChange={field.onChange}
-                        acl={field.value}
-                        knownRoles={knownRoles}
-                        permissionLevels={READ_WRITE_ACTIONS}
-                    />}
-                />
-            </InputContainer>
-
-            {/* Submit button */}
-            <SubmitButtonWithStatus
-                label={t(`manage.${kind}.table.create`)}
-                onClick={onSubmit}
-                disabled={!!commitError || inFlight || !isValid}
-                success={success && !isDirty}
-                {...{ inFlight, setSuccess }}
-            />
-        </Form>
+            </Form>
+        </Inertable>
         {boxError(commitError)}
     </>;
 };
