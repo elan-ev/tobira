@@ -6,16 +6,13 @@ use crate::{
     prelude::*,
     testing::db::data::add,
 };
-use super::util::{
-    TestApi, ADMIN, GUSTAV_PAGE_ADMIN, JOSE_STUDENT, ROOT_REALM_ID, SABINE_INSTRUCTOR, TOBIRADMIN,
+use super::{
+    realm_mutations::ADD_REALM,
+    util::{
+        TestApi, ADMIN, GUSTAV_PAGE_ADMIN, JOSE_STUDENT, ROOT_REALM_ID, SABINE_INSTRUCTOR,
+        TOBIRADMIN,
+    },
 };
-
-
-const ADD_REALM: &str = "mutation ($parent: ID!, $name: String!, $path: String!) {
-    addRealm(realm: { parent: $parent, name: $name, pathSegment: $path }) {
-        name path
-    }
-}";
 
 
 #[tokio::test]
@@ -41,63 +38,6 @@ async fn realm_by_path() -> Result<()> {
         .assert_ok(json!({
             "realmByPath": { "name": "Animals", "path": "/animals" },
         }));
-
-    Ok(())
-}
-
-#[tokio::test]
-async fn add_realm() -> Result<()> {
-    let api = TestApi::new().await?;
-    let vars = json!({ "parent": ROOT_REALM_ID, "name": "Animals", "path": "animals" });
-
-    api.query(ADD_REALM).vars(&vars).as_user(&GUSTAV_PAGE_ADMIN)
-        .run().await?
-        .assert_ok(json!({
-            "addRealm": { "name": "Animals", "path": "/animals" },
-        }));
-
-    // The mutation was committed, so the realm is visible in later requests.
-    api.query(r#"{ realmByPath(path: "/animals") { name } }"#)
-        .run().await?
-        .assert_ok(json!({
-            "realmByPath": { "name": "Animals" },
-        }));
-
-    Ok(())
-}
-
-#[tokio::test]
-async fn add_realm_not_allowed() -> Result<()> {
-    let api = TestApi::new().await?;
-    let vars = json!({ "parent": ROOT_REALM_ID, "name": "Animals", "path": "animals" });
-
-    api.query(ADD_REALM).vars(&vars)
-        .run().await?
-        .assert_error(json!({ "kind": "NOT_AUTHORIZED", "key": "mutation.not-logged-in" }));
-
-    api.query(ADD_REALM).vars(&vars).as_user(&JOSE_STUDENT)
-        .run().await?
-        .assert_error(json!({ "kind": "NOT_AUTHORIZED", "key": "realm.no-moderator-rights" }));
-
-    api.query(r#"{ realmByPath(path: "/animals") { name } }"#)
-        .run().await?
-        .assert_ok(json!({ "realmByPath": null }));
-
-    Ok(())
-}
-
-#[tokio::test]
-async fn add_realm_path_collision() -> Result<()> {
-    let api = TestApi::new().await?;
-    let vars = json!({ "parent": ROOT_REALM_ID, "name": "Animals", "path": "animals" });
-
-    api.query(ADD_REALM).vars(&vars).as_user(&GUSTAV_PAGE_ADMIN)
-        .run().await?
-        .assert_no_errors();
-
-    api.query(ADD_REALM).vars(&vars).as_user(&GUSTAV_PAGE_ADMIN)
-        .run().await?
-        .assert_error(json!({ "kind": "INVALID_INPUT", "key": "realm.path-collision" }));
 
     Ok(())
 }
@@ -255,6 +195,67 @@ async fn realm_nav() -> Result<()> {
         .assert_ok(nav(
             json!([animals, birds]),
             json!([item(Some("Crows"), "/animals/birds/crows", false)]),
+        ));
+
+    Ok(())
+}
+
+#[tokio::test]
+async fn user_realm_nav() -> Result<()> {
+    let api = TestApi::new().await?;
+    let response = api.query("mutation { createMyUserRealm { id } }")
+        .as_user(&JOSE_STUDENT)
+        .run().await?;
+    let user_realm = response.data["createMyUserRealm"]["id"].clone();
+    for name in ["Talks", "Videos"] {
+        api.query(ADD_REALM)
+            .vars(json!({ "parent": user_realm, "name": name, "path": name.to_lowercase() }))
+            .as_user(&JOSE_STUDENT)
+            .run().await?
+            .assert_no_errors();
+    }
+    let response = api.query(r#"{ realmByPath(path: "/@jose/videos") { id } }"#).run().await?;
+    let videos = response.data["realmByPath"]["id"].clone();
+    api.query(ADD_REALM)
+        .vars(json!({ "parent": videos, "name": "Old", "path": "old" }))
+        .as_user(&JOSE_STUDENT)
+        .run().await?
+        .assert_no_errors();
+
+    let query = "query ($path: String!) {
+        realmByPath(path: $path) {
+            nav {
+                header { name path hasChildren }
+                list { name path hasChildren }
+                listOrder
+            }
+        }
+    }";
+    let item = |name: Option<&str>, path, has_children| json!({
+        "name": name,
+        "path": path,
+        "hasChildren": has_children,
+    });
+    let nav = |header, list| json!({
+        "realmByPath": { "nav": { "header": header, "list": list, "listOrder": "ALPHABETIC_ASC" } },
+    });
+    // The main root realm is treated as parent of user root realms.
+    let root = item(None, "", false);
+    let jose = item(Some("José Carreño Quiñones"), "/@jose", true);
+    let talks = item(Some("Talks"), "/@jose/talks", false);
+    let videos = item(Some("Videos"), "/@jose/videos", true);
+
+    api.query(query).vars(json!({ "path": "/@jose" }))
+        .run().await?
+        .assert_ok_unordered(nav(json!([root, jose]), json!([talks, videos])));
+    api.query(query).vars(json!({ "path": "/@jose/talks" }))
+        .run().await?
+        .assert_ok_unordered(nav(json!([root, jose]), json!([talks, videos])));
+    api.query(query).vars(json!({ "path": "/@jose/videos/old" }))
+        .run().await?
+        .assert_ok(nav(
+            json!([jose, videos]),
+            json!([item(Some("Old"), "/@jose/videos/old", false)]),
         ));
 
     Ok(())

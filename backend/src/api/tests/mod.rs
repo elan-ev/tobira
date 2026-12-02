@@ -7,6 +7,7 @@ mod event;
 mod jwt;
 mod playlist;
 mod realm;
+mod realm_mutations;
 mod search;
 mod series;
 mod user;
