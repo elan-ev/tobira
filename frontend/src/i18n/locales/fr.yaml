@@ -70,13 +70,13 @@ errors:
   unknown: Erreur inconnue.
   detailed-error-info: Detailed error information for developers
   embedded: Une erreur est apparue dans l'application intégrée.
-  oidc-error:
-    title: Échec de la connexion (OIDC) # verify
+  login-error:
+    title: Échec de la connexion # verify
     access-denied: > # verify
       <strong>Échec de la connexion</strong>: l'authentification externe a été
       refusée.
     internal-error: > # verify
-      <strong>Échec de la connexion</strong>: une erreur OIDC interne est
+      <strong>Échec de la connexion</strong>: une erreur interne est
       survenue. Ce n'est très probablement pas de votre faute. Vous pouvez
       réessayer plus tard ou contacter un administrateur système.
     temporarily-unavailable: > # verify

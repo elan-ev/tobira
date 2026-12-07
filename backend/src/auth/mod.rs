@@ -530,6 +530,31 @@ pub(crate) fn callback_bad_gateway() -> Response {
         .unwrap()
 }
 
+/// Redirects the user to `/~auth/error`, a frontend route showing an error
+/// message. Used when a login that sent the user away from Tobira (e.g. to an
+/// IdP) fails.
+///
+/// `error` is our own error code, deciding what message is shown: the frontend
+/// only ever looks at that. `idp_params` are parameters the IdP sent us: they
+/// are passed on with their names prefixed by `idp.` and are only shown as
+/// details for developers.
+fn redirect_to_login_error_page(
+    error: &str,
+    idp_params: impl IntoIterator<Item = (impl AsRef<str>, impl AsRef<str>)>,
+) -> Response {
+    let mut query = form_urlencoded::Serializer::new(String::new());
+    query.append_pair("error", error);
+    for (name, value) in idp_params {
+        query.append_pair(&format!("idp.{}", name.as_ref()), value.as_ref());
+    }
+
+    Response::builder()
+        .status(StatusCode::FOUND)
+        .header(hyper::header::LOCATION, format!("/~auth/error?{}", query.finish()))
+        .body(ByteBody::empty())
+        .unwrap()
+}
+
 fn all_cookies_of(headers: &HeaderMap) -> impl Iterator<Item = Cookie<'_>> {
     headers.get_all(hyper::header::COOKIE)
         .into_iter()

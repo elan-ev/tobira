@@ -4,23 +4,23 @@ import { graphql } from "react-relay";
 import { RootLoader } from "../layout/Root";
 import { loadQuery } from "../relay";
 import { makeRoute } from "../rauta";
-import { OidcErrorQuery } from "./__generated__/OidcErrorQuery.graphql";
+import { LoginErrorQuery } from "./__generated__/LoginErrorQuery.graphql";
 import { RealmNav } from "../layout/Navigation";
 import { Card } from "@opencast/appkit";
 import { useTitle } from "../util";
 import { ErrorDetails } from "../util/err";
 
 
-const PATH = "/~oidc/error";
+const PATH = "/~auth/error";
 
-export const OidcErrorRoute = makeRoute({
+export const LoginErrorRoute = makeRoute({
     url: PATH,
     match: url => {
         if (url.pathname !== PATH) {
             return null;
         }
 
-        const queryRef = loadQuery<OidcErrorQuery>(query, {});
+        const queryRef = loadQuery<LoginErrorQuery>(query, {});
         return {
             render: () => <RootLoader
                 {...{ query, queryRef }}
@@ -33,7 +33,7 @@ export const OidcErrorRoute = makeRoute({
 });
 
 const query = graphql`
-    query OidcErrorQuery {
+    query LoginErrorQuery {
         ... UserData
         rootRealm { ... NavigationData }
     }
@@ -46,28 +46,29 @@ type Props = {
 const Page: React.FC<Props> = ({ url }) => {
     const { t } = useTranslation();
 
-    useTitle(t("errors.oidc-error.title"));
+    useTitle(t("errors.login-error.title"));
 
     // Figure out what's wrong
     let message = null;
     let errorDetails = null;
 
+    // The backend always sets `error` to one of its own codes. Parameters sent
+    // by the IdP are prefixed with `idp.` and only shown as details.
     const errorCode = url.searchParams.get("error");
     if (errorCode === "access_denied") {
-        // "The resource owner or authorization server denied the request."
-        message = <Trans i18nKey="errors.oidc-error.access-denied" />;
-    } else if (errorCode === "temporarily_unavailable" || errorCode === "tobira:unreachable") {
-        message = <Trans i18nKey="errors.oidc-error.temporarily-unavailable" />;
-    } else if (errorCode === "tobira:mapping_failed") {
-        message = <Trans i18nKey="errors.oidc-error.mapping-failed" />;
-    } else if (errorCode === "tobira:unknown_user") {
-        message = <Trans i18nKey="errors.oidc-error.unknown-user" />;
-    } else if (errorCode === "tobira:enrich_failed") {
-        message = <Trans i18nKey="errors.oidc-error.user-lookup-failed" />;
+        message = <Trans i18nKey="errors.login-error.access-denied" />;
+    } else if (errorCode === "unavailable") {
+        message = <Trans i18nKey="errors.login-error.temporarily-unavailable" />;
+    } else if (errorCode === "mapping_failed") {
+        message = <Trans i18nKey="errors.login-error.mapping-failed" />;
+    } else if (errorCode === "unknown_user") {
+        message = <Trans i18nKey="errors.login-error.unknown-user" />;
+    } else if (errorCode === "enrich_failed") {
+        message = <Trans i18nKey="errors.login-error.user-lookup-failed" />;
     } else {
-        // TODO: maybe specifically handle `tobira:state_mismatch`
+        // TODO: maybe specifically handle `state_mismatch`
 
-        message = <Trans i18nKey="errors.oidc-error.internal-error" />;
+        message = <Trans i18nKey="errors.login-error.internal-error" />;
         errorDetails = "";
         for (const [key, value] of url.searchParams) {
             errorDetails += `${key} = ${value}\n`;
