@@ -5,7 +5,6 @@ use std::{collections::BTreeMap, sync::Arc};
 use aws_lc_rs::digest;
 use cookie::Cookie;
 use hyper::{Request, StatusCode, body::Incoming, header, http::HeaderValue};
-use secrecy::ExposeSecret;
 
 use crate::{
     auth::{
@@ -14,9 +13,9 @@ use crate::{
     },
     http::{Context, Response},
     prelude::*,
-    util::{ByteBody, FullBodyExt, ResponseExt, gen_random_bytes_crypto},
+    util::{ByteBody, FullBodyExt, ResponseExt, base64url, random_token},
 };
-use super::{base64url, callback_url, idp::{self, Claims, DiscoveryInfo}};
+use super::{callback_url, idp::{self, Claims, DiscoveryInfo}};
 
 
 /// Obtains the discovery info, returning a redirect to the error page on failure.
@@ -217,15 +216,11 @@ struct LoginState {
 
 impl LoginState {
     fn generate() -> Self {
-        fn random<const N: usize>() -> String {
-            base64url(gen_random_bytes_crypto::<N>().expose_secret())
-        }
-
         Self {
-            state: random::<16>(),
-            nonce: random::<16>(),
+            state: random_token::<16>(),
+            nonce: random_token::<16>(),
             // RFC 7636 demands 43 to 128 characters: 32 bytes are 43 in base64.
-            code_verifier: random::<32>(),
+            code_verifier: random_token::<32>(),
         }
     }
 

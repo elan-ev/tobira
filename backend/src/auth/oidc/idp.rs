@@ -2,19 +2,18 @@
 
 use std::{sync::{Arc, Mutex, Once}, time::{Duration, Instant}};
 
-use hyper::{Method, Request, Uri, body::Incoming, header, http::HeaderValue};
-use jwtea::{Jwks, RawJwt};
+use hyper::{Method, Request, header, http::HeaderValue};
+use jwtea::RawJwt;
 use secrecy::ExposeSecret;
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    auth::token::{self, MaybeArray},
     http::Context,
     prelude::*,
-    util::{ByteBody, FullBodyExt, HttpUrl, download_body},
+    util::{ByteBody, FullBodyExt, HttpUrl, download_json, query_params},
 };
-use super::{
-    OidcConfig, callback_url, config::LogoutMode, post_logout_redirect_url, query_params,
-};
+use super::{OidcConfig, callback_url, config::LogoutMode, post_logout_redirect_url};
 
 
 type JsonMap = serde_json::Map<String, serde_json::Value>;
@@ -94,7 +93,7 @@ pub(super) async fn fetch_token(
 
 
     // Download JWKS and then decode & verify ID token.
-    let keys = discover_info.fetch_jwks(ctx).await?;
+    let keys = token::fetch_jwks(&discover_info.jwks_uri, ctx).await?;
     let payload = body.id_token.decode::<(), IdTokenPayload, _>(
         keys.as_slice(),
         &IdTokenValidator::new(config, nonce),
@@ -171,22 +170,6 @@ struct IdTokenPayload {
 
     #[serde(flatten)]
     rest: JsonMap,
-}
-
-#[derive(Debug, Deserialize, Serialize)]
-#[serde(untagged)]
-enum MaybeArray<T> {
-    Single(T),
-    Array(Vec<T>),
-}
-
-impl<T> MaybeArray<T> {
-    fn as_slice(&self) -> &[T] {
-        match self {
-            Self::Single(single) => std::slice::from_ref(single),
-            Self::Array(items) => items,
-        }
-    }
 }
 
 struct IdTokenValidator<'a> {
@@ -368,53 +351,6 @@ impl DiscoveryInfo {
         ]);
         Some(out)
     }
-
-    async fn fetch_jwks(&self, ctx: &Context) -> Result<Vec<jwtea::VerifyingKey>> {
-        let uri = self.jwks_uri.as_str().parse::<Uri>().context("invalid JWKS url")?;
-        let response = ctx.http_client.get(uri).await?;
-        let (_, jwks) = download_json::<Jwks>(response).await?;
-
-        // We ignore keys that we do not understand or that are buggy.
-        let keys = jwks.to_verifying_keys().filter_map(|res| res.ok()).collect::<Vec<_>>();
-        Ok(keys)
-    }
-}
-
-/// Downloads and deserializes a JSON body from the `response`.
-async fn download_json<T: for<'a> Deserialize<'a>>(
-    response: hyper::Response<Incoming>,
-) -> Result<(hyper::http::response::Parts, T)> {
-    // The header can contain parameters, e.g. `application/json; charset=UTF-8`.
-    let is_json = response.headers().get(header::CONTENT_TYPE)
-        .and_then(|h| h.to_str().ok())
-        .and_then(|h| h.split(';').next())
-        .is_some_and(|mime| mime.trim().eq_ignore_ascii_case("application/json"));
-    if !is_json {
-        bail!("response Content-Type is not 'application/json'");
-    }
-
-    let (parts, body) = response.into_parts();
-    let body = download_body(body).await?;
-
-    let log_body = || {
-        if tracing::event_enabled!(tracing::Level::TRACE) {
-            match serde_json::from_slice::<serde_json::Value>(&body) {
-                Ok(json) => trace!("Body: {json:#?}"),
-                Err(_) => trace!("Body: {:?}", String::from_utf8_lossy(&body)),
-            }
-        }
-    };
-
-    if !parts.status.is_success() {
-        log_body();
-        bail!("non 2xx status returned: {}", parts.status);
-    }
-
-    let body = serde_json::from_slice::<T>(&body)
-        .context("failed to deserialize JSON")
-        .inspect_err(|_| log_body())?;
-
-    Ok((parts, body))
 }
 
 
