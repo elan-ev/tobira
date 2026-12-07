@@ -29,6 +29,7 @@ pub mod oidc;
 mod opencast;
 mod session_id;
 mod jwt;
+mod token;
 mod user;
 
 use self::{
