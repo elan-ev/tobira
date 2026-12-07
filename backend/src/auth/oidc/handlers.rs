@@ -4,26 +4,26 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use aws_lc_rs::digest;
 use cookie::Cookie;
-use hyper::{Request, StatusCode, body::Incoming, header};
+use hyper::{Request, StatusCode, body::Incoming, header, http::HeaderValue};
 use secrecy::ExposeSecret;
 
 use crate::{
     auth::{
         ResolveUserError, User, all_cookies_of, resolve_user, create_session_with_cookies,
-        mapping::Variables,
+        mapping::Variables, redirect_to_login_error_page,
     },
     http::{Context, Response},
     prelude::*,
     util::{ByteBody, FullBodyExt, ResponseExt, gen_random_bytes_crypto},
 };
-use super::{base64url, callback_url, query_params, idp::{self, Claims, DiscoveryInfo}};
+use super::{base64url, callback_url, idp::{self, Claims, DiscoveryInfo}};
 
 
 /// Obtains the discovery info, returning a redirect to the error page on failure.
 async fn discover(ctx: &Context) -> Result<Arc<DiscoveryInfo>, Response> {
     DiscoveryInfo::get(ctx).await.map_err(|e| {
         warn!("Failed to fetch OpenID configuration: {e:?}");
-        redirect_to_error_page_custom("tobira:unreachable")
+        redirect_to_error_page_custom("unavailable")
     })
 }
 
@@ -87,8 +87,17 @@ pub(crate) async fn handle_callback(
             "OIDC error in '/~oidc/callback'",
         );
 
-        let target_params = query_params(params.iter().filter(|(key, _)| key.as_ref() != "state"));
-        return Err(redirect_to_error_page(target_params));
+        // We decide what message is shown; what the IdP sent is only passed
+        // on as additional information.
+        let code = match error.as_ref() {
+            "access_denied" => "access_denied",
+            "temporarily_unavailable" => "unavailable",
+            _ => "provider_error",
+        };
+        let idp_params = ["error", "error_description", "error_uri"]
+            .into_iter()
+            .filter_map(|name| params.get(name).map(|value| (name, value)));
+        return Err(redirect_to_error_page(code, idp_params));
     }
 
     // Make sure the `state` is the same as the one in the cookie. If any error
@@ -102,15 +111,15 @@ pub(crate) async fn handle_callback(
     let login_state = match (state_param, login_state) {
         (None, _) => {
             debug!("OIDC error in '/~oidc/callback': state parameter not set");
-            return Err(redirect_to_error_page_custom("tobira:state_missing"));
+            return Err(redirect_to_error_page_custom("state_missing"));
         }
         (_, None) => {
             debug!("OIDC error in '/~oidc/callback': state cookie not set or malformed");
-            return Err(redirect_to_error_page_custom("tobira:state_missing"));
+            return Err(redirect_to_error_page_custom("state_missing"));
         }
         (Some(param), Some(login_state)) if param != login_state.state => {
             debug!("OIDC error in '/~oidc/callback': state mismatch between cookie and param");
-            return Err(redirect_to_error_page_custom("tobira:state_mismatch"));
+            return Err(redirect_to_error_page_custom("state_mismatch"));
         }
         (Some(_), Some(login_state)) => login_state, // All good
     };
@@ -118,7 +127,7 @@ pub(crate) async fn handle_callback(
     // Get code from request
     let Some(code) = params.get("code").map(|s| s.trim()).filter(|s| !s.is_empty()) else {
         debug!("OIDC error in '/~oidc/callback': code missing");
-        return Err(redirect_to_error_page_custom("tobira:code_missing"));
+        return Err(redirect_to_error_page_custom("code_missing"));
     };
 
 
@@ -133,12 +142,12 @@ pub(crate) async fn handle_callback(
         ctx,
     ).await.map_err(|e| {
         debug!("failed to do fetch OIDC token: {e:?}");
-        redirect_to_error_page_custom("tobira:token_exchange_failed")
+        redirect_to_error_page_custom("token_exchange_failed")
     })?;
     let raw_id_token = tokens.raw_id_token.clone();
     let claims = idp::fetch_userinfo(tokens, &discover_info, ctx).await.map_err(|e| {
         debug!("failed to fetch OIDC userinfo: {e:?}");
-        redirect_to_error_page_custom("tobira:userinfo_failed")
+        redirect_to_error_page_custom("userinfo_failed")
     })?;
     trace!("OIDC claims: {claims:#?}");
 
@@ -148,15 +157,15 @@ pub(crate) async fn handle_callback(
         let code = match &e {
             ResolveUserError::Mapping(_) => {
                 warn!("OIDC login failed: {e}");
-                "tobira:mapping_failed"
+                "mapping_failed"
             }
             ResolveUserError::UnknownToEnricher => {
                 debug!("OIDC login failed: {e}");
-                "tobira:unknown_user"
+                "unknown_user"
             }
             ResolveUserError::EnricherFailed(_) => {
                 error!("OIDC login failed: {e}");
-                "tobira:enrich_failed"
+                "enrich_failed"
             }
         };
         redirect_to_error_page_custom(code)
@@ -270,19 +279,21 @@ fn state_cookie_unset() -> Cookie<'static> {
 }
 
 
-/// Redirects the user to `/~oidc/error`, which is a frontend route, showing
-/// an error message to the user, depending on the parameters.
-fn redirect_to_error_page(params: String) -> Response {
-    Response::builder()
-        .status(StatusCode::FOUND)
-        .header(header::LOCATION, format!("/~oidc/error?{params}"))
-        .header(header::SET_COOKIE, state_cookie_unset().to_string())
-        .body(ByteBody::empty())
-        .unwrap()
+/// Redirects the user to the login error page (a frontend route) and removes
+/// the state cookie. See `redirect_to_login_error_page` for the parameters.
+fn redirect_to_error_page(
+    error: &str,
+    idp_params: impl IntoIterator<Item = (impl AsRef<str>, impl AsRef<str>)>,
+) -> Response {
+    let mut response = redirect_to_login_error_page(error, idp_params);
+    // Unwrap is fine: a cookie is always a valid header value.
+    let cookie = HeaderValue::from_str(&state_cookie_unset().to_string()).unwrap();
+    response.headers_mut().append(header::SET_COOKIE, cookie);
+    response
 }
 
-/// Like `redirect_to_error_page`, but only setting the `error` parameter to the
-/// given string. Used for our own error cases (not part of the OIDC standard).
-fn redirect_to_error_page_custom(error_code: &str) -> Response {
-    redirect_to_error_page(query_params([("error", error_code)]))
+/// Like `redirect_to_error_page`, but without any parameters from the IdP. Used
+/// for errors that we detected ourselves.
+fn redirect_to_error_page_custom(error: &str) -> Response {
+    redirect_to_error_page(error, [] as [(&str, &str); 0])
 }
