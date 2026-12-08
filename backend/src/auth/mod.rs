@@ -24,6 +24,7 @@ mod cache;
 mod config;
 mod enrich;
 mod handlers;
+mod lti;
 mod mapping;
 pub mod oidc;
 mod opencast;
