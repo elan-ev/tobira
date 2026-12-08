@@ -8,27 +8,8 @@ use crate::{auth::{enrich::Enrich, mapping::Mapping}, prelude::*, util::HttpUrl}
 pub(crate) struct LtiConfig {
     /// LMS platforms (e.g. Moodle) that can use Tobira as a tool via LTI 1.3:
     /// one entry per registration of Tobira in an LMS. LTI is disabled if
-    /// this list is empty. Requires `auth.source = "tobira-session"`.
-    ///
-    /// Fields of each entry. Except for `enrich`, all are required. The first
-    /// five are shown by your LMS after registering Tobira there as a tool
-    /// (given here: how Moodle calls them).
-    /// - `issuer`: "Platform ID". Identifies the LMS, has to match exactly.
-    /// - `client_id`: "Client ID".
-    /// - `deployment_id`: "Deployment ID".
-    /// - `auth_login_url`: "Authentication request URL".
-    /// - `keyset_url`: "Public keyset URL".
-    /// - `mapping`: defines how to build a Tobira user from the data the LMS
-    ///   sends. Works exactly like `auth.src.oidc.mapping` (see there), but
-    ///   with these variables instead of `claims`, `id_token` and `userinfo`:
-    ///     - `claims`: all claims of the ID token sent by the LMS.
-    ///     - `lti`: only the LTI specific claims, with the prefix
-    ///       `https://purl.imsglobal.org/spec/lti/claim/` removed from their
-    ///       names. E.g. `lti.roles`, `lti.context.id` or `lti.custom.foo`.
-    /// - `enrich`: works exactly like `auth.src.oidc.enrich`, see there.
-    ///
-    /// There must not be two entries with the same `issuer` and `client_id`.
-    /// Example:
+    /// this list is empty. Requires `auth.source = "tobira-session"`. See the
+    /// LTI documentation for a description of all fields. Example:
     ///
     ///     [[auth.src.lti.platforms]]
     ///     issuer = "https://moodle.my-uni.edu"

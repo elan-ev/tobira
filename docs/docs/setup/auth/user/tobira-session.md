@@ -131,6 +131,12 @@ Tobira can also log users in via an OpenID Connect identity provider and create 
 This is described [in its own document](./oidc).
 
 
+## Create sessions via LTI
+
+Users coming from an LMS can be logged in via LTI 1.3, which also creates a session.
+This is described [in its own document](./lti).
+
+
 ## Delete sessions
 
 The `DELETE /~session` route does exactly that.
