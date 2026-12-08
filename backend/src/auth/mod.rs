@@ -24,7 +24,7 @@ mod cache;
 mod config;
 mod enrich;
 mod handlers;
-mod lti;
+pub mod lti;
 mod mapping;
 pub mod oidc;
 mod opencast;
@@ -596,6 +596,27 @@ pub(crate) enum ResolveUserError {
 
     /// An enricher failed, e.g. because it could not reach its data source.
     EnricherFailed(anyhow::Error),
+}
+
+impl ResolveUserError {
+    /// Logs this error with a level fitting its kind, and returns the code
+    /// for the login error page. `action` says what failed, e.g. "OIDC login".
+    fn log(&self, action: &str) -> &'static str {
+        match self {
+            Self::Mapping(_) => {
+                warn!("{action} failed: {self}");
+                "mapping_failed"
+            }
+            Self::UnknownToEnricher => {
+                debug!("{action} failed: {self}");
+                "unknown_user"
+            }
+            Self::EnricherFailed(_) => {
+                error!("{action} failed: {self}");
+                "enrich_failed"
+            }
+        }
+    }
 }
 
 impl fmt::Display for ResolveUserError {

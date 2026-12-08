@@ -65,9 +65,11 @@ const Page: React.FC<Props> = ({ url }) => {
         message = <Trans i18nKey="errors.login-error.unknown-user" />;
     } else if (errorCode === "enrich_failed") {
         message = <Trans i18nKey="errors.login-error.user-lookup-failed" />;
+    } else if (errorCode === "state_missing" || errorCode === "state_mismatch") {
+        message = <Trans i18nKey="errors.login-error.invalid-state" />;
+    } else if (errorCode === "lti_unknown_platform") {
+        message = <Trans i18nKey="errors.login-error.unknown-lms" />;
     } else {
-        // TODO: maybe specifically handle `state_mismatch`
-
         message = <Trans i18nKey="errors.login-error.internal-error" />;
         errorDetails = "";
         for (const [key, value] of url.searchParams) {

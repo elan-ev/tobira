@@ -65,6 +65,14 @@ pub(super) async fn handle(req: Request<Incoming>, ctx: Arc<Context>) -> Respons
             register_req!(HttpReqCategory::Logout);
             auth::handle_logout(req, &ctx).await
         },
+        "/~lti/login" if method == Method::POST || method == Method::GET => {
+            register_req!(HttpReqCategory::Other);
+            auth::lti::handle_login(req, &ctx).await.unwrap_or_else(|r| r)
+        },
+        "/~lti/launch" if method == Method::POST => {
+            register_req!(HttpReqCategory::Other);
+            auth::lti::handle_launch(req, &ctx).await.unwrap_or_else(|r| r)
+        },
 
         // From this point on, we only support GET and HEAD requests. All others
         // will result in 404.

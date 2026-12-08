@@ -184,7 +184,7 @@ struct IdTokenValidator<'a> {
 impl<'a> IdTokenValidator<'a> {
     fn new(config: &'a OidcConfig, nonce: &'a str) -> Self {
         Self {
-            basic: jwtea::BasicValidator { allowed_clock_skew: 10 },
+            basic: jwtea::BasicValidator::default(),
             client_id: config.unwrap_client_id(),
             issuer: config.unwrap_issuer_url().as_str(),
             nonce,
