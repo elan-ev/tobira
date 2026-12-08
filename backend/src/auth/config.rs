@@ -6,7 +6,7 @@ use serde::{Deserialize, Deserializer, de::Error};
 
 use crate::{model::TranslatedString, prelude::*, util::HttpUrl};
 
-use super::{JwtConfig, oidc::OidcConfig};
+use super::{JwtConfig, lti::LtiConfig, oidc::OidcConfig};
 
 
 /// Authentification and authorization
@@ -116,18 +116,21 @@ impl AuthConfig {
         let session_sources_defined = false
             || self.session.from_login_credentials != LoginCredentialsHandler::None
             || self.session.from_session_endpoint != SessionEndpointHandler::None
-            || self.src.oidc.enabled;
+            || self.src.oidc.enabled
+            || self.src.lti.is_enabled();
         if self.source == AuthSource::TobiraSession {
             if !session_sources_defined {
                 bail!("'auth.source' is 'tobira-session', but no way to create \
                     sessions is configured: set 'auth.session.from_login_credentials' \
-                    or 'auth.session.from_session_endpoint' or 'auth.src.oidc'");
+                    or 'auth.session.from_session_endpoint' or 'auth.src.oidc' \
+                    or 'auth.src.lti.platforms'");
             }
         } else {
             if session_sources_defined {
                 bail!("'auth.source' is not 'tobira-session', but \
                     'auth.session.from_login_credentials' or \
-                    'auth.session.from_session_endpoint' or 'oidc.enabled' is set.");
+                    'auth.session.from_session_endpoint' or 'oidc.enabled' or \
+                    'auth.src.lti.platforms' is set.");
             }
         }
 
@@ -199,6 +202,9 @@ pub(crate) struct LoginPageConfig {
 pub(crate) struct AuthSrcConfig {
     #[config(nested)]
     pub(crate) oidc: OidcConfig,
+
+    #[config(nested)]
+    pub(crate) lti: LtiConfig,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
