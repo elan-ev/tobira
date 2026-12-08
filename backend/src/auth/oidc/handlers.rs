@@ -152,23 +152,8 @@ pub(crate) async fn handle_callback(
 
 
     // ----- Build user from claims -------------------------------------------------------------
-    let user = user_from_claims(&claims, ctx).await.map_err(|e| {
-        let code = match &e {
-            ResolveUserError::Mapping(_) => {
-                warn!("OIDC login failed: {e}");
-                "mapping_failed"
-            }
-            ResolveUserError::UnknownToEnricher => {
-                debug!("OIDC login failed: {e}");
-                "unknown_user"
-            }
-            ResolveUserError::EnricherFailed(_) => {
-                error!("OIDC login failed: {e}");
-                "enrich_failed"
-            }
-        };
-        redirect_to_error_page_custom(code)
-    })?;
+    let user = user_from_claims(&claims, ctx).await
+        .map_err(|e| redirect_to_error_page_custom(e.log("OIDC login")))?;
 
     // All worked -> create user session. The ID token is stored with it as it's
     // needed when the user logs out.

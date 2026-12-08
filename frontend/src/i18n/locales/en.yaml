@@ -90,6 +90,13 @@ errors:
       <strong>Login failed</strong>: you were authenticated successfully, but
       the information about your account could not be retrieved. Try again
       later.
+    invalid-state: >
+      <strong>Login failed</strong>: the login could not be completed. Please
+      start again from the page you came from. If this keeps happening, make
+      sure that your browser allows cookies for this site.
+    unknown-lms: >
+      <strong>Login failed</strong>: the system you are coming from is not
+      set up for this video portal. Please contact a system administrator.
 
 
 not-found:

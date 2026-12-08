@@ -94,6 +94,15 @@ errors:
       <strong>Échec de la connexion</strong>: vous avez été authentifié(e) avec
       succès, mais les informations relatives à votre compte n'ont pas pu être
       récupérées. Réessayez plus tard.
+    invalid-state: > # verify
+      <strong>Échec de la connexion</strong>: la connexion n'a pas pu être
+      finalisée. Veuillez recommencer depuis la page d'où vous venez. Si le
+      problème persiste, assurez-vous que votre navigateur autorise les
+      cookies pour ce site.
+    unknown-lms: > # verify
+      <strong>Échec de la connexion</strong>: le système d'où vous venez n'est
+      pas configuré pour ce portail vidéo. Veuillez contacter un
+      administrateur système.
 
 not-found:
   page-not-found: la page n'a pas été trouvée

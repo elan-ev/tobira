@@ -91,6 +91,15 @@ errors:
       <strong>Anmeldung fehlgeschlagen</strong>: Sie wurden erfolgreich
       authentifiziert, aber die Informationen zu Ihrem Konto konnten nicht
       abgerufen werden. Versuchen Sie es später nochmal.
+    invalid-state: >
+      <strong>Anmeldung fehlgeschlagen</strong>: Die Anmeldung konnte nicht
+      abgeschlossen werden. Bitte starten Sie erneut von der Seite, von der
+      Sie gekommen sind. Falls dies wiederholt auftritt, stellen Sie sicher,
+      dass Ihr Browser Cookies für diese Seite erlaubt.
+    unknown-lms: >
+      <strong>Anmeldung fehlgeschlagen</strong>: Das System, von dem Sie
+      kommen, ist für dieses Videoportal nicht eingerichtet. Bitte
+      kontaktieren Sie einen Systemadministrator.
 
 not-found:
   page-not-found: Seite nicht gefunden
