@@ -7,7 +7,7 @@ sidebar_position: 1
 Tobira is very flexible when it comes to user authentication.
 Thus, it works with basically any authentication system you might want to use.
 However, this comes at the cost of more work for the person setting up Tobira.
-There are no out-of-the-box solutions for LDAP, OpenID Connect, Shibboleth, or anything else, except Opencast itself.
+Apart from Opencast itself and [OpenID Connect](./user/oidc), there are no out-of-the-box solutions for LDAP, Shibboleth, or anything else.
 
 :::tip
 Just getting started with Tobira? To be able to log into Tobira with Opencast users, use this configuration:
@@ -69,8 +69,10 @@ In most configurations your auth setup is going to have to provide Tobira with c
 You can use your own login page by setting `auth.login_link`, which makes the login button link to the specified URL.
 If unset, Tobira's built-in login page is used.
 
-Tobira's logout button will send a `DELETE /~session` request (to delete the current session) if `auth.source` is set to `"tobira-session"`.
-If `auth.logout_link` is set, then the logout button will link to that URL.
+Tobira's logout button sends the browser to `POST /~logout`.
+If `auth.source` is set to `"tobira-session"`, Tobira deletes the current session there.
+In all cases, the user is then redirected to `auth.logout_link`, or to the home page if that is not set.
+One exception: if `auth.logout_link` is not set, users who logged in via OpenID Connect are by default sent to the identity provider to be logged out there as well (see [here](./user/oidc#logout)).
 
 ### Built-in login page
 
