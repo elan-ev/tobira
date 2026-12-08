@@ -5,7 +5,6 @@ use secrecy::ExposeSecret;
 use serde_json::json;
 
 use crate::{
-    auth::AuthSource,
     config::{Config,LogoDef},
     prelude::*,
     util::ByteBody,
@@ -318,10 +317,8 @@ fn frontend_config(config: &Config) -> serde_json::Value {
             "target": crate::version::target(),
         },
         "auth": {
-            "usesTobiraSessions": config.auth.source == AuthSource::TobiraSession,
             "hideLoginButton": config.auth.hide_login_button,
             "loginLink": config.auth.login_link,
-            "logoutLink": config.auth.logout_link,
             "userIdLabel": config.auth.login_page.user_id_label,
             "passwordLabel": config.auth.login_page.password_label,
             "loginPageNote": config.auth.login_page.note,

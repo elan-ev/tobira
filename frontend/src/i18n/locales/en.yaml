@@ -66,6 +66,38 @@ errors:
   unknown: Unknown error.
   detailed-error-info: Detailed error information for developers
   embedded: An error occurred in the embedded application.
+  login-error:
+    title: Login failed
+    # TODO: can we add more useful details to this?
+    access-denied: >
+      <strong>Login failed</strong>: external authentication was denied.
+    internal-error: >
+      <strong>Login failed</strong>: an internal error occurred. This is
+      very likely not your fault. You can try again later or contact a system
+      administrator.
+    temporarily-unavailable: >
+      <strong>Login failed</strong>: the authentication service is temporarily
+      unavailable. Try again later.
+    mapping-failed: >
+      <strong>Login failed</strong>: you were authenticated successfully, but
+      the information about your account could not be processed. Please contact
+      a system administrator.
+    unknown-user: >
+      <strong>Login failed</strong>: you were authenticated successfully, but
+      your account is not known to this video portal. Please contact a system
+      administrator.
+    user-lookup-failed: >
+      <strong>Login failed</strong>: you were authenticated successfully, but
+      the information about your account could not be retrieved. Try again
+      later.
+    invalid-state: >
+      <strong>Login failed</strong>: the login could not be completed. Please
+      start again from the page you came from. If this keeps happening, make
+      sure that your browser allows cookies for this site.
+    unknown-lms: >
+      <strong>Login failed</strong>: the system you are coming from is not
+      set up for this video portal. Please contact a system administrator.
+
 
 not-found:
   page-not-found: Page not found

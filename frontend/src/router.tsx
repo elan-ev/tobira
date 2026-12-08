@@ -47,6 +47,7 @@ import { AdminDashboardUserRealmsRoute } from "./routes/manage/admin/UserRealm";
 import { AdminDashboardUserSessionsRoute } from "./routes/manage/admin/UserSessions";
 import { BookmarksRoute } from "./routes/Bookmarks";
 import { BookmarksManageRoute } from "./routes/manage/Bookmarks";
+import { LoginErrorRoute } from "./routes/LoginError";
 
 
 
@@ -65,6 +66,7 @@ const {
         InvalidUrlRoute,
         AboutRoute,
         LoginRoute,
+        LoginErrorRoute,
         RealmRoute,
         SearchRoute,
         OpencastVideoRoute,

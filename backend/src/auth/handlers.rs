@@ -1,8 +1,6 @@
 use std::unreachable;
 
-use base64::Engine;
-use hyper::{body::Incoming, StatusCode, Request, http::HeaderValue};
-use serde::Deserialize;
+use hyper::{body::Incoming, HeaderMap, StatusCode, Request, http::HeaderValue};
 
 use crate::{
     auth::config::LoginCredentialsHandler,
@@ -11,7 +9,9 @@ use crate::{
     prelude::*,
     util::{download_body, ByteBody},
 };
-use super::{config::SessionEndpointHandler, AuthSource, SessionId, User};
+use super::{
+    config::SessionEndpointHandler, session_id::RemovedSession, AuthSource, SessionId, User,
+};
 
 
 /// Handles POST requests to `/~session`.
@@ -49,10 +49,93 @@ pub(crate) async fn handle_post_session(
 
 /// Handles DELETE requests to `/~session`.
 ///
-/// This checks for the session cookie. If it exists, tries to remove that
-/// session from the DB. If it does not exist in the DB, this is ignored. DB
-/// errors are also ignored. So in any case, the session cookie is then removed
-/// by responding with a fitting `set-cookie` header.
+/// This removes the session from the DB (see `remove_session`) and then
+/// removes the session cookie by responding with a fitting `set-cookie` header.
+///
+/// Tobira's logout button uses `POST /~logout` instead. This route is kept for
+/// external scripts.
+pub(crate) async fn handle_delete_session(req: Request<Incoming>, ctx: &Context) -> Response {
+    if ctx.config.auth.source != AuthSource::TobiraSession {
+        warn!("Got DELETE /~session request, but due to 'auth.source', this endpoint is disabled");
+        return http::response::not_found();
+    }
+
+    remove_session(req.headers(), ctx).await;
+
+    Response::builder()
+        .status(StatusCode::NO_CONTENT)
+        .header("set-cookie", SessionId::unset_cookie().to_string())
+        .body(ByteBody::empty())
+        .unwrap()
+}
+
+/// Handles POST requests to `/~logout`, which is what Tobira's logout button
+/// sends (as form submission, so the browser navigates here).
+///
+/// If Tobira's session management is used, the session is removed from the DB
+/// (see `remove_session`) and the session cookie is removed. The user is then
+/// sent to one of these, in that order:
+/// - `auth.logout_link`, if set.
+/// - The IdP's logout page, if the session was created via OIDC login and
+///   the user should also be logged out there.
+/// - The home page.
+///
+/// Other sites must not be able to log out users by sending them here:
+/// - This must not be reachable via GET: the session cookie is `SameSite=Lax`
+///   and thus sent for GET requests triggered by other sites.
+/// - For POST requests triggered by other sites, the session cookie is not
+///   sent. But browsers still apply `set-cookie` headers of the response, so
+///   the cookie is only removed if the request contained it.
+pub(crate) async fn handle_logout(req: Request<Incoming>, ctx: &Context) -> Response {
+    let uses_sessions = ctx.config.auth.source == AuthSource::TobiraSession;
+    let has_session_cookie = super::all_cookies_of(req.headers())
+        .any(|cookie| cookie.name() == super::SESSION_COOKIE);
+
+    // The session is removed first. So if anything goes wrong afterwards
+    // (e.g. with the IdP), the user is at least logged out of Tobira.
+    let removed_session = if uses_sessions {
+        remove_session(req.headers(), ctx).await
+    } else {
+        None
+    };
+
+    // Figure out where to send the user, with `None` meaning the home page.
+    // Only sessions created via OIDC login have an ID token.
+    let oidc_id_token = removed_session.and_then(|session| session.oidc_id_token);
+    let target = match (&ctx.config.auth.logout_link, oidc_id_token) {
+        (Some(link), _) => Some(link.clone()),
+        (None, Some(id_token)) => super::oidc::provider_logout_url(&id_token, ctx).await,
+        (None, None) => None,
+    };
+
+    let mut response = match target {
+        // The home page is always the same origin, so a normal redirect works.
+        None => Response::builder()
+            .status(StatusCode::SEE_OTHER)
+            .header(hyper::header::LOCATION, "/")
+            .body(ByteBody::empty())
+            .unwrap(),
+
+        // The target might point (or redirect) to a different origin, for
+        // which a normal redirect does not work: see `forwarding_page`.
+        Some(target) => http::response::forwarding_page(&target),
+    };
+
+    if uses_sessions && has_session_cookie {
+        let cookie = SessionId::unset_cookie().to_string();
+        response.headers_mut().insert(
+            hyper::header::SET_COOKIE,
+            HeaderValue::try_from(cookie).expect("session cookie is not a valid header value"),
+        );
+    }
+
+    response
+}
+
+/// Checks for the session cookie. If it exists, tries to remove that session
+/// from the DB. If it does not exist in the DB, this is ignored. DB errors are
+/// also ignored. So callers can remove the session cookie in any case. Returns
+/// the removed session, if any.
 ///
 /// Consider someone on a public computer: they want to delete the local session
 /// cookie when they leave it. That's the important thing, not whether the
@@ -62,39 +145,27 @@ pub(crate) async fn handle_post_session(
 /// settings. That's the proper tool to remove sessions. Still:
 ///
 /// TODO: maybe notify the user about these failures?
-pub(crate) async fn handle_delete_session(req: Request<Incoming>, ctx: &Context) -> Response {
-    if ctx.config.auth.source != AuthSource::TobiraSession {
-        warn!("Got DELETE /~session request, but due to 'auth.source', this endpoint is disabled");
-        return http::response::not_found();
-    }
-
-    let response = Response::builder()
-        .status(StatusCode::NO_CONTENT)
-        .header("set-cookie", SessionId::unset_cookie().to_string())
-        .body(ByteBody::empty())
-        .unwrap();
-
-
-    let session_id = match SessionId::from_headers(req.headers()) {
-        None => {
-            warn!("DELETE request to /~session without session cookie");
-            return response;
-        }
-        Some(id) => id,
+async fn remove_session(headers: &HeaderMap, ctx: &Context) -> Option<RemovedSession> {
+    let Some(session_id) = SessionId::from_headers(headers) else {
+        warn!("Request to delete session without session cookie");
+        return None;
     };
 
-    let db = match db::get_conn_or_service_unavailable(&ctx.db_pool).await {
-        Err(_) => return response,
-        Ok(db) => db,
-    };
-
+    let db = db::get_conn_or_service_unavailable(&ctx.db_pool).await.ok()?;
     match session_id.remove_from_db(&db).await {
-        Ok(Some(username)) => debug!("Removed session for '{}' from DB", username),
-        Ok(None) => warn!("Session not found in DB during logout"),
-        Err(e) => error!("DB error when removing session from DB: {}", e),
+        Ok(Some(session)) => {
+            debug!("Removed session for '{}' from DB", session.username);
+            Some(session)
+        }
+        Ok(None) => {
+            warn!("Session not found in DB during logout");
+            None
+        }
+        Err(e) => {
+            error!("DB error when removing session from DB: {}", e);
+            None
+        }
     }
-
-    response
 }
 
 const USERID_FIELD: &str = "userid";
@@ -150,7 +221,7 @@ pub(crate) async fn handle_post_login(req: Request<Incoming>, ctx: &Context) -> 
     // Check the login data.
     let user = match &ctx.config.auth.session.from_login_credentials {
         LoginCredentialsHandler::Opencast => {
-            match check_opencast_login(&userid, &password, ctx).await {
+            match super::opencast::try_login(&userid, &password, ctx).await {
                 Err(e) => {
                     error!("Error occured while checking Opencast login data: {e:#}");
                     return http::response::internal_server_error();
@@ -185,91 +256,13 @@ pub(crate) async fn handle_post_login(req: Request<Incoming>, ctx: &Context) -> 
     }
 }
 
-async fn check_opencast_login(
-    userid: &str,
-    password: &str,
-    ctx: &Context,
-) -> Result<Option<User>> {
-    trace!("Checking Opencast login...");
-
-    // Send request. We use basic auth here: our configuration checks already
-    // assert that we use HTTPS or Opencast is running on the same machine
-    // (or the admin has explicitly opted out of this check).
-    let credentials = base64::engine::general_purpose::STANDARD
-        .encode(&format!("{userid}:{password}"));
-    let auth_header = format!("Basic {}", credentials);
-    let req = Request::builder()
-        .uri(ctx.config.opencast.sync_node().clone().with_path_and_query("/info/me.json"))
-        .header(hyper::header::AUTHORIZATION, auth_header)
-        .body(ByteBody::empty())
-        .unwrap();
-    let response = ctx.http_client.request(req).await?;
-
-
-    // We treat all non-OK response as invalid login data.
-    if response.status() != StatusCode::OK {
-        return Ok(None);
-    }
-
-
-    // Deserialize JSON body.
-    #[derive(Deserialize)]
-    struct InfoMeResponse {
-        roles: Vec<String>,
-        user: InfoMeUserResponse,
-        #[serde(rename = "userRole")]
-        user_role: String,
-    }
-
-    #[derive(Deserialize)]
-    struct InfoMeUserResponse {
-        name: String,
-        username: String,
-        email: Option<String>,
-    }
-
-    let body = download_body(response.into_body()).await?;
-    let mut info: InfoMeResponse = serde_json::from_slice(&body)
-        .context("Could not deserialize `/info/me.json` response")?;
-
-    // If all roles are `ROLE_ANONYMOUS`, then we assume the login was invalid.
-    if info.roles.iter().all(|role| role == super::ROLE_ANONYMOUS) {
-        return Ok(None);
-    }
-
-    // Make sure the roles list always contains the user role. This is very
-    // likely always the case, but better be sure.
-    if !info.roles.contains(&info.user_role) {
-        info.roles.push(info.user_role.clone());
-    }
-
-    // Otherwise the login was correct!
-    Ok(Some(User {
-        username: info.user.username,
-        display_name: info.user.name,
-        email: info.user.email,
-        roles: info.roles.into_iter().collect(),
-        user_role: info.user_role,
-        user_realm_handle: None,
-    }))
-}
-
 /// Creates a session for the given user and persists it in the DB.
-async fn create_session(mut user: User, ctx: &Context) -> Result<Response, Response> {
-    user.add_default_roles();
-
-    // TODO: check if a user is already logged in? And remove that session then?
-
-    let db = db::get_conn_or_service_unavailable(&ctx.db_pool).await?;
-    let session_id = user.persist_new_session(&db).await.map_err(|e| {
-        error!("DB query failed when adding new user session: {}", e);
-        http::response::internal_server_error()
-    })?;
-    debug!("Persisted new session for '{}'", user.username);
+async fn create_session(user: User, ctx: &Context) -> Result<Response, Response> {
+    let cookie = super::create_session_with_cookies(user, None, ctx).await?;
 
     Response::builder()
         .status(StatusCode::NO_CONTENT)
-        .header("set-cookie", session_id.set_cookie(ctx.config.auth.session.duration).to_string())
+        .header("set-cookie", cookie.to_string())
         .body(ByteBody::empty())
         .unwrap()
         .pipe(Ok)

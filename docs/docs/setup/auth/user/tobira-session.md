@@ -125,11 +125,24 @@ However, it's usually difficult/impossible to configure those systems to send a 
 This route helps in these situations: when a user opens this in the browser, a `POST /~session` request is sent by JavaScript and then the user is redirect to the page they were on when clicking on the login button.
 
 
+## Create sessions via OpenID Connect
+
+Tobira can also log users in via an OpenID Connect identity provider and create a session for them.
+This is described [in its own document](./oidc).
+
+
+## Create sessions via LTI
+
+Users coming from an LMS can be logged in via LTI 1.3, which also creates a session.
+This is described [in its own document](./lti).
+
+
 ## Delete sessions
 
 The `DELETE /~session` route does exactly that.
 It reads the session cookie, deletes that session from the DB and replies with a `Set-Cookie` header that removes the cookie from the user's browser.
-This request is sent by Tobira's logout button, so you usually don't have to do much.
+Tobira's logout button uses `POST /~logout` instead, which does the same and then redirects the user (see [here](./#login-page--logout-button)).
+So you usually don't have to do much.
 
 
 ## Examples
@@ -220,7 +233,7 @@ In your Shibboleth configuration you would:
 
 The callback script would be the same as in the Shibboleth example in [the callback docs](./callback).
 Finally, you would configure your reverse proxy to run the `shibauthorizer` only for `GET /~session` and `POST /~session` requests.
-Specifically, it must not run for `DELETE /~session` as otherwise, logout can fail in some cases.
+Specifically, it must not run for `POST /~logout` or `DELETE /~session` as otherwise, logout can fail in some cases.
 
 <details>
 <summary>Example nginx config (only relevant parts)</summary>

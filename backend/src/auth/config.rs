@@ -6,7 +6,7 @@ use serde::{Deserialize, Deserializer, de::Error};
 
 use crate::{model::TranslatedString, prelude::*, util::HttpUrl};
 
-use super::JwtConfig;
+use super::{JwtConfig, lti::LtiConfig, oidc::OidcConfig};
 
 
 /// Authentification and authorization
@@ -26,7 +26,11 @@ pub(crate) struct AuthConfig {
     /// (not via `<a>`, but through JavaScript) links to Tobira's own login page.
     pub(crate) login_link: Option<String>,
 
-    /// Link of the logout button.
+    /// Where users are sent to when they click the logout button. If Tobira's
+    /// session management is used, the session is deleted first. If not set,
+    /// users are sent to the home page (or, if they logged in via OIDC, to
+    /// the IdP first: see `auth.src.oidc.logout`). Can be a full URL or a path
+    /// starting with `/`.
     pub(crate) logout_link: Option<String>,
 
     /// A shared secret for **trusted** external applications. Send this value
@@ -58,6 +62,10 @@ pub(crate) struct AuthConfig {
     /// Configuration related to the built-in login page.
     #[config(nested)]
     pub(crate) login_page: LoginPageConfig,
+
+    /// Configuration for auth sources.
+    #[config(nested)]
+    pub(crate) src: AuthSrcConfig,
 
     /// JWT configuration. See documentation for more information.
     #[config(nested)]
@@ -107,18 +115,22 @@ impl AuthConfig {
 
         let session_sources_defined = false
             || self.session.from_login_credentials != LoginCredentialsHandler::None
-            || self.session.from_session_endpoint != SessionEndpointHandler::None;
+            || self.session.from_session_endpoint != SessionEndpointHandler::None
+            || self.src.oidc.enabled
+            || self.src.lti.is_enabled();
         if self.source == AuthSource::TobiraSession {
             if !session_sources_defined {
                 bail!("'auth.source' is 'tobira-session', but no way to create \
                     sessions is configured: set 'auth.session.from_login_credentials' \
-                    or 'auth.session.from_session_endpoint'");
+                    or 'auth.session.from_session_endpoint' or 'auth.src.oidc' \
+                    or 'auth.src.lti.platforms'");
             }
         } else {
             if session_sources_defined {
                 bail!("'auth.source' is not 'tobira-session', but \
                     'auth.session.from_login_credentials' or \
-                    'auth.session.from_session_endpoint' is set.");
+                    'auth.session.from_session_endpoint' or 'oidc.enabled' or \
+                    'auth.src.lti.platforms' is set.");
             }
         }
 
@@ -186,6 +198,14 @@ pub(crate) struct LoginPageConfig {
     pub(crate) note: Option<TranslatedString>,
 }
 
+#[derive(Debug, Clone, confique::Config)]
+pub(crate) struct AuthSrcConfig {
+    #[config(nested)]
+    pub(crate) oidc: OidcConfig,
+
+    #[config(nested)]
+    pub(crate) lti: LtiConfig,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 #[serde(try_from = "String")]

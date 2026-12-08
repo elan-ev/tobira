@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
     LuTriangleAlert, LuLogIn, LuMoon, LuSun, LuFolder, LuFilm,
@@ -9,7 +9,7 @@ import {
 } from "react-icons/lu";
 import { HiOutlineFire, HiOutlineTranslate } from "react-icons/hi";
 import {
-    match, ProtoButton, screenWidthAbove, screenWidthAtMost, Spinner,
+    ProtoButton, screenWidthAbove, screenWidthAtMost, Spinner,
     HeaderMenuItemDef, HeaderMenuProps, WithHeaderMenu, checkboxMenuItem, useColorScheme,
 } from "@opencast/appkit";
 import KeyboardWide from "@opencast/appkit/dist/icons/keyboard-wide.svg";
@@ -201,39 +201,14 @@ type LoggedInProps = {
 /** User-related UI in header when the user IS logged in. */
 const LoggedIn: React.FC<LoggedInProps> = ({ user }) => {
     const { t } = useTranslation();
+    const logoutFormId = useId();
 
-    type LogoutState = "idle" | "pending" | "error";
-    const [logoutState, setLogoutState] = useState<LogoutState>("idle");
-    const deleteSession = () => {
-        // We don't do anything if a request is already pending.
-        if (logoutState === "pending") {
-            return;
-        }
-
+    // Stored credentials for password protected videos must not outlive the
+    // login session.
+    const clearStoredCredentials = () => {
         Object.keys(window.localStorage)
             .filter(item => item.startsWith(CREDENTIALS_STORAGE_KEY))
             .forEach(item => window.localStorage.removeItem(item));
-
-        setLogoutState("pending");
-        fetch("/~session", { method: "DELETE", keepalive: true })
-            .then(() => {
-                if (CONFIG.auth.logoutLink === null) {
-                    // We deliberately ignore the `status`. See `handle_logout` for
-                    // more information.
-                    //
-                    // We hard forward to the home page to get rid of any stale state.
-                    window.location.href = "/";
-                }
-            })
-            .catch(error => {
-                // TODO: this is not great. It should happen only extremely
-                // rarely, but still, just showing a triangle is not very great
-                // for the user.
-
-                // eslint-disable-next-line no-console
-                console.error("Error during logout: ", error);
-                setLogoutState("error");
-            });
     };
 
     const indent = { paddingLeft: 30 };
@@ -313,13 +288,9 @@ const LoggedIn: React.FC<LoggedInProps> = ({ user }) => {
             css: indent,
         }] : [],
 
-        // Logout button
+        // Logout button: submits the logout form below.
         {
-            icon: match(logoutState, {
-                "idle": () => <LuLogOut />,
-                "pending": () => <Spinner />,
-                "error": () => <LuTriangleAlert />,
-            }),
+            icon: <LuLogOut />,
             children: t("user.logout"),
             css: {
                 "&&": {
@@ -327,18 +298,8 @@ const LoggedIn: React.FC<LoggedInProps> = ({ user }) => {
                     width: "100%",
                 },
             },
-            ...CONFIG.auth.logoutLink !== null
-                ? {
-                    wrapper: <Link
-                        to={CONFIG.auth.logoutLink}
-                        onClick={CONFIG.auth.usesTobiraSessions ? deleteSession : () => {}}
-                        htmlLink
-                    />,
-                }
-                : {
-                    keepOpenAfterClick: true,
-                    wrapper: <ProtoButton onClick={deleteSession} />,
-                },
+            keepOpenAfterClick: true,
+            wrapper: <ProtoButton type="submit" form={logoutFormId} />,
         },
     ];
 
@@ -350,6 +311,17 @@ const LoggedIn: React.FC<LoggedInProps> = ({ user }) => {
 
     return <WithHeaderMenu menu={menuProps}>
         <div css={{ position: "relative" }}>
+            {/*
+                Logging out is a normal form submission, i.e. the browser
+                navigates to `/~logout`.
+            */}
+            <form
+                id={logoutFormId}
+                method="post"
+                action="/~logout"
+                hidden
+                onSubmit={clearStoredCredentials}
+            />
             <ProtoButton title={t("user.settings")} css={{
                 display: "flex",
                 alignItems: "center",
