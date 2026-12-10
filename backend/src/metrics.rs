@@ -108,8 +108,8 @@ impl Metrics {
         let info = <Family<Vec<(String, String)>, Gauge>>::default();
         info.get_or_create(&vec![
             ("version".into(), crate::version::identifier()),
-            ("build_time_utc".into(), crate::version::build_time_utc().into()),
-            ("git_commit_hash".into(), crate::version::git_commit_hash().into()),
+            ("build_time_utc".into(), crate::version::build_time_utc().unwrap_or("dev-build").into()),
+            ("git_commit_hash".into(), crate::version::git_commit_hash().unwrap_or("dev-build").into()),
         ]).set(1);
         add_any(&mut reg, BUILD_INFO, info);
 

@@ -67,9 +67,9 @@ struct Stats {
 #[derive(Debug, Serialize)]
 struct VersionStats {
     identifier: String,
-    build_time_utc: &'static str,
-    git_commit_hash: &'static str,
-    git_was_dirty: bool,
+    build_time_utc: Option<&'static str>,
+    git_commit_hash: Option<&'static str>,
+    git_was_dirty: Option<bool>,
     target: &'static str,
 }
 

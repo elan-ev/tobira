@@ -368,9 +368,13 @@ const VersionSection: React.FC = () => <>
     <ul css={{ margin: 0 }}>
         <li>{t("Version: ") + CONFIG.version.identifier}</li>
         <li>{t("Target arch: ")}<code>{CONFIG.version.target}</code></li>
-        <li>{t("Build date: ") + CONFIG.version.buildDateUtc}</li>
-        <li>{t("Commit: ")}<code>{CONFIG.version.gitCommitHash}</code></li>
-        <li>{t("Dirty? ") + boolToYesNo(CONFIG.version.gitWasDirty)}</li>
+        {CONFIG.version.gitCommitHash === null
+            ? <li>{t("Dev build: git and build time info not recorded")}</li>
+            : <>
+                <li>{t("Build date: ") + CONFIG.version.buildDateUtc}</li>
+                <li>{t("Commit: ")}<code>{CONFIG.version.gitCommitHash}</code></li>
+                <li>{t("Dirty? ") + boolToYesNo(CONFIG.version.gitWasDirty ?? false)}</li>
+            </>}
     </ul>
 </>;
 

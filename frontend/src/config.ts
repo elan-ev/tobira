@@ -98,9 +98,12 @@ type OpencastConfig = {
 
 type VersionInfo = {
     identifier: string;
-    buildDateUtc: string;
-    gitCommitHash: string;
-    gitWasDirty: boolean;
+    /** `null` for dev builds. */
+    buildDateUtc: string | null;
+    /** `null` for dev builds. */
+    gitCommitHash: string | null;
+    /** `null` for dev builds. */
+    gitWasDirty: boolean | null;
     target: string;
 };
 
