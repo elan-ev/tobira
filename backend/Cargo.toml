@@ -113,6 +113,12 @@ debug = false
 reinda-macros = { opt-level = 3 }
 brotli = { opt-level = 3 }
 
+[profile.dev]
+# Full debuginfo is rarely useful (only while stepping through code in a
+# debugger) but makes incremental builds slower. Line tables keep file/line in
+# backtraces. If you need to use a proper debugger, just temporarily remove this.
+debug = "line-tables-only"
+
 [profile.dev.package]
 reinda-macros = { opt-level = 3 }
 brotli = { opt-level = 3 }
