@@ -78,18 +78,14 @@ impl fmt::Display for OpencastId {
 pub(crate) struct PlaylistEntryId(pub i64);
 
 impl PlaylistEntryId {
-    fn to_output<S: juniper::ScalarValue>(&self) -> juniper::Value<S> {
-        juniper::Value::scalar(self.0.to_string())
+    fn to_output(&self) -> String {
+        self.0.to_string()
     }
 
-    fn from_input<S: juniper::ScalarValue>(v: &juniper::InputValue<S>) -> Result<Self, String> {
-        v.as_string_value()
-            .ok_or_else(|| format!("Expected `String`, found: {v}"))
-            .and_then(|s| {
-                s.parse::<i64>()
-                    .map(Self)
-                    .map_err(|e| format!("Failed to parse `PlaylistEntryId`: {e}"))
-            })
+    fn from_input(s: &str) -> Result<Self, String> {
+        s.parse::<i64>()
+            .map(Self)
+            .map_err(|e| format!("Failed to parse `PlaylistEntryId`: {e}"))
     }
 }
 

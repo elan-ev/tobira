@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use bytes::BytesMut;
 use postgres_types::{FromSql, ToSql};
 use serde::{Deserialize, Serialize};
-use juniper::{GraphQLScalar, InputValue, ScalarValue};
+use juniper::ScalarValue;
 
 use crate::prelude::*;
 
@@ -16,13 +16,8 @@ use crate::prelude::*;
 /// `"dcterms"` for the dc terms (most common namespace). The value for each
 /// namespace is a simple string-key map where each value is an array of string
 /// values.
-#[derive(Clone, Debug, Serialize, Deserialize, Default, GraphQLScalar)]
+#[derive(Clone, Debug, Serialize, Deserialize, Default)]
 #[cfg_attr(test, derive(PartialEq, Eq))]
-#[graphql(
-    description = "Arbitrary metadata for events/series. Serialized as JSON object.",
-    with = Self,
-    parse_token(String),
-)]
 pub(crate) struct ExtraMetadata {
     /// Metadata of the dcterms
     #[serde(default)]
@@ -32,6 +27,12 @@ pub(crate) struct ExtraMetadata {
     #[serde(flatten)]
     pub(crate) extended: HashMap<String, MetadataMap>,
 }
+
+crate::api::object_scalar!(
+    ExtraMetadata,
+    "ExtraMetadata",
+    description = "Arbitrary metadata for events/series. Serialized as JSON object.",
+);
 
 type MetadataMap = HashMap<String, Vec<String>>;
 
@@ -88,7 +89,7 @@ impl ExtraMetadata {
             .pipe(Value::Object)
     }
 
-    fn from_input<S: ScalarValue>(input: &InputValue<S>) -> Result<Self, String> {
+    fn from_input(input: &str) -> Result<Self, String> {
         // I did not want to waste time implementing this now, given that we
         // likely never use it.
         let _ = input;

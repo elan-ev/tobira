@@ -1,4 +1,4 @@
-use juniper::{GraphQLScalar, InputValue, ScalarValue};
+use juniper::GraphQLScalar;
 use paste::paste;
 use serde::{Deserialize, Serialize};
 use static_assertions::const_assert;
@@ -131,12 +131,11 @@ impl Id {
         self.kind
     }
 
-    fn to_output<S: ScalarValue>(&self) -> juniper::Value<S> {
-        juniper::Value::scalar(self.to_string())
+    fn to_output(&self) -> String {
+        self.to_string()
     }
 
-    fn from_input<S: ScalarValue>(input: &InputValue<S>) -> Result<Self, String> {
-        let s = input.as_string_value().ok_or("expected string")?;
+    fn from_input(s: &str) -> Result<Self, String> {
         Ok(s.parse().unwrap_or(Self::invalid()))
     }
 }

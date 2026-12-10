@@ -1,7 +1,7 @@
 use std::{collections::HashMap, fmt, ops::Deref, str::FromStr};
 use bytes::BytesMut;
 use fallible_iterator::FallibleIterator;
-use juniper::{GraphQLScalar, InputValue, ScalarValue};
+use juniper::ScalarValue;
 use postgres_types::{FromSql, ToSql};
 use serde::{Deserialize, Serialize};
 use anyhow::{anyhow, Error};
@@ -10,9 +10,14 @@ use crate::prelude::*;
 
 
 /// A string specified in different languages. Entry 'default' is required.
-#[derive(Serialize, Clone, GraphQLScalar)]
-#[graphql(parse_token(String))]
+#[derive(Serialize, Clone)]
 pub(crate) struct TranslatedString(HashMap<LangKey, String>);
+
+crate::api::object_scalar!(
+    TranslatedString,
+    "TranslatedString",
+    description = "A string specified in different languages. Entry 'default' is required.",
+);
 
 impl TranslatedString {
     pub(crate) fn default(&self) -> &str {
@@ -26,7 +31,7 @@ impl TranslatedString {
             .pipe(juniper::Value::Object)
     }
 
-    fn from_input<S: ScalarValue>(input: &InputValue<S>) -> Result<Self, String> {
+    fn from_input(input: &str) -> Result<Self, String> {
         // I did not want to waste time implementing this now, given that we
         // likely never use it.
         let _ = input;

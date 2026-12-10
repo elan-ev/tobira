@@ -27,6 +27,7 @@ pub(crate) use self::{
     context::Context,
     common::{Node, NodeValue},
     execute::{execute, ExecuteError},
+    util::object_scalar,
 };
 
 
@@ -36,4 +37,4 @@ pub(crate) fn root_node() -> RootNode {
 }
 
 /// Type of our API root node.
-pub(crate) type RootNode = juniper::RootNode<'static, Query, Mutation, Subscription>;
+pub(crate) type RootNode = juniper::RootNode<Query, Mutation, Subscription>;
