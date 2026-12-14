@@ -22,8 +22,7 @@ Each DB test sets up an isolated new database (via `testing::db::TestDb`) and pe
 Finally, there are "API tests" in `api::tests`, grouped by topic.
 They send GraphQL requests to the API and check the JSON responses, without HTTP server or frontend.
 Each test creates a `TestApi` (in `api/tests/util.rs`), which also sets up an isolated new database.
-Data can be added via `api.db` and requests are sent via `api.query(...)`, optionally as one of the predefined test users (`.as_user(...)`) and with variables (`.vars(...)`).
-Responses can be checked with `assert_ok` or `assert_error`.
+Test data is added via helpers in `testing::db`, requests can be sent as different predefined test users, and there are helpers to check the responses.
 See the existing tests for examples.
 
 You can run all of these tests via **`cargo test`** in the `backend/` folder.

@@ -19,6 +19,7 @@ mod extra_metadata;
 mod key;
 mod known_roles;
 mod misc;
+mod realm;
 mod series;
 mod translated_string;
 
@@ -33,6 +34,7 @@ pub(crate) use self::{
     key::Key,
     known_roles::{actions_assignable_by, KnownGroup, KnownUser},
     misc::ByteSpan,
+    realm::RealmOrder,
     series::SeriesState,
     translated_string::{LangKey, TranslatedString},
 };

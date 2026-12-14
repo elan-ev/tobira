@@ -118,7 +118,7 @@ const PlaylistItem: React.FC<{ item: SinglePlaylist }> = ({ item }) => <ListItem
     thumbnail={_ => <PlaylistThumbnail showAccessIcon playlist={item} />}
     generalMetadataProps={{
         timestamp: item.updated ?? undefined,
-        creators: [item.creator],
+        creators: item.creator ? [item.creator] : [],
     }}
     specificMetadata={[<EntryCount key="count" count={item.numEntries} />]}
     directUrl={DirectPlaylistRoute.url({ playlistId: item.id })}

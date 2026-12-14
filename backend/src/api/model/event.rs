@@ -529,7 +529,7 @@ impl Event {
 }
 
 impl AuthorizedEvent {
-    fn can_be_previewed(&self, context: &AuthContext) -> bool {
+    pub(crate) fn can_be_previewed(&self, context: &AuthContext) -> bool {
         context.overlaps_roles(&self.preview_roles)
             || context.overlaps_roles(&self.acl.read_roles)
     }

@@ -5,6 +5,9 @@ use tokio_postgres::{Client, NoTls};
 use crate::{prelude::*, db::DbConnection, model::Key, search::IndexItemKind};
 
 
+pub(crate) mod data;
+
+
 /// Env variable to set a Postgres URL to be used by tests. The temporary test
 /// DBs are created via that connection.
 const DB_URL_ENV: &str = "TOBIRA_TEST_DB";
@@ -75,123 +78,6 @@ impl TestDb {
             .context("failed to run migrations on test DB")?;
 
         Ok(out)
-    }
-
-    pub(crate) async fn add_realm(
-        &self,
-        name: &str,
-        parent: Key,
-        path_segment: &str,
-    ) -> Result<Key> {
-        let row = self.query_one(
-            "insert into realms (name, parent, path_segment) values ($1, $2, $3) returning id",
-            &[&name, &parent, &path_segment],
-        ).await?;
-        Ok(row.get::<_, Key>(0))
-    }
-
-    pub(crate) async fn add_event(
-        &self,
-        title: &str,
-        duration: u32,
-        opencast_id: &str,
-        series: Option<Key>,
-    ) -> Result<Key> {
-        let sql = "insert into events
-            (state, opencast_id, title, series, is_live, read_roles, write_roles, created,
-                updated, metadata, duration, tracks, captions, segments)
-            values
-            ('ready', $1, $2, $3, false, '{ROLE_ANONYMOUS}', '{ROLE_ANONYMOUS}',
-                now(), now(), '{}', $4,
-                array[row(
-                    'https://example.org/video.mp4',
-                    'presenter/preview',
-                    'video/mp4',
-                    '{1280, 720}',
-                    true
-                )]::event_track[],
-             '{}', '{}'
-            )
-            returning id";
-
-        let row = self.query_one(sql, &[&opencast_id, &title, &series, &(duration as i64)]).await?;
-        Ok(row.get(0))
-    }
-
-    pub(crate) async fn add_series(
-        &self,
-        title: &str,
-        opencast_id: &str,
-    ) -> Result<Key> {
-        let row = self.query_one(
-            "insert into series
-                (state, title, opencast_id, read_roles, write_roles, updated)
-                values
-                ('ready', $1, $2, '{}', '{}', now())
-                returning id",
-            &[&title, &opencast_id],
-        ).await?;
-        Ok(row.get::<_, Key>(0))
-    }
-
-    pub(crate) async fn add_playlist(
-        &self,
-        title: &str,
-        opencast_id: &str,
-        entry_keys: &[Key],
-    ) -> Result<Key> {
-        let opencast_ids = self.query(
-            "select opencast_id from events where id = any($1)",
-            &[&entry_keys],
-        ).await?;
-
-        let entries = opencast_ids.into_iter()
-            .enumerate()
-            .map(|(i, row)| crate::db::types::PlaylistEntry {
-                entry_id: i as i64,
-                ty: crate::db::types::PlaylistEntryType::Event,
-                content_id: row.get::<_, String>(0),
-            })
-            .collect::<Vec<_>>();
-        let row = self.query_one(
-            "insert into playlists
-                (opencast_id, title, entries, read_roles, write_roles, updated)
-                values
-                ($1, $2, $3, '{}', '{}', now())
-                returning id",
-            &[&opencast_id, &title, &entries],
-        ).await?;
-        Ok(row.get::<_, Key>(0))
-    }
-
-    pub(crate) async fn add_video_block(&self, realm: Key, video: Key, index: u8) -> Result<Key> {
-        let row = self.query_one(
-            "insert into blocks (realm, index, type, video, show_title)
-                values ($1, $2, 'video', $3, true)
-                returning id",
-            &[&realm, &(index as i16), &video],
-        ).await?;
-        Ok(row.get::<_, Key>(0))
-    }
-
-    pub(crate) async fn add_series_block(&self, realm: Key, series: Key, index: u8) -> Result<Key> {
-        let row = self.query_one(
-            "insert into blocks (realm, index, type, series, show_title, videolist_order, videolist_layout)
-                values ($1, $2, 'series', $3, true, 'new_to_old', 'gallery')
-                returning id",
-            &[&realm, &(index as i16), &series],
-        ).await?;
-        Ok(row.get::<_, Key>(0))
-    }
-
-    pub(crate) async fn add_playlist_block(&self, realm: Key, playlist: Key, index: u8) -> Result<Key> {
-        let row = self.query_one(
-            "insert into blocks (realm, index, type, playlist, show_title, videolist_order, videolist_layout)
-                values ($1, $2, 'playlist', $3, true, 'new_to_old', 'gallery')
-                returning id",
-            &[&realm, &(index as i16), &playlist],
-        ).await?;
-        Ok(row.get::<_, Key>(0))
     }
 
     pub(crate) async fn search_queue(&self) -> Result<HashSet<(Key, IndexItemKind)>> {

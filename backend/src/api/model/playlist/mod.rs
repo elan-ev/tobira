@@ -61,7 +61,7 @@ pub(crate) struct AuthorizedPlaylist {
     opencast_id: OpencastId,
     title: String,
     description: Option<String>,
-    creator: String,
+    creator: Option<String>,
     updated: DateTime<Utc>,
     is_bookmark: LazyLoad<bool>,
     num_entries: LazyLoad<u32>,
@@ -225,8 +225,8 @@ impl AuthorizedPlaylist {
         self.description.as_deref()
     }
 
-    fn creator(&self) -> &str {
-        &self.creator
+    fn creator(&self) -> Option<&str> {
+        self.creator.as_deref()
     }
 
     fn updated(&self) -> DateTime<Utc> {
@@ -328,7 +328,7 @@ impl AuthorizedPlaylist {
                     VideoListEntry::Missing(Missing)
                 } else {
                     let event = AuthorizedEvent::from_row(&row, mapping.event);
-                    if !context.auth.overlaps_roles(&event.acl.read_roles) {
+                    if !event.can_be_previewed(&context.auth) {
                         VideoListEntry::NotAllowed(NotAllowed)
                     } else {
                         VideoListEntry::Event(event)
