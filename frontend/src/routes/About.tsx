@@ -65,16 +65,20 @@ const About: React.FC = () => {
                 (<code css={{ fontSize: 13 }}>{version.target}</code>)
             </span>
             <br />
-            {"Git info: "}
-            <a href={`https://github.com/elan-ev/tobira/commit/${version.gitCommitHash}`}>
-                <code css={{
-                    fontSize: 14,
-                    overflowWrap: "anywhere",
-                }}>{version.gitCommitHash}</code>
-            </a>
-            {version.gitWasDirty && ", dirty"}
-            <br />
-            Built: {version.buildDateUtc}
+            {version.gitCommitHash === null
+                ? "Dev build: git and build time info not recorded"
+                : <>
+                    {"Git info: "}
+                    <a href={`https://github.com/elan-ev/tobira/commit/${version.gitCommitHash}`}>
+                        <code css={{
+                            fontSize: 14,
+                            overflowWrap: "anywhere",
+                        }}>{version.gitCommitHash}</code>
+                    </a>
+                    {version.gitWasDirty && ", dirty"}
+                    <br />
+                    Built: {version.buildDateUtc}
+                </>}
         </div>
     </>;
 };

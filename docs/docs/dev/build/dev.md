@@ -29,20 +29,6 @@ Frontend rebuilds are fairly quick, backend ones can take up to 15s.
 Once the relevant component has been rebuilt, all browser sessions of Tobira are automatically reloaded.
 
 
-## Using `mold` as linker to improve incremental build times
-
-You can use [the `mold` linker](https://github.com/rui314/mold) to substantially reduce backend build times for incremental builds (i.e. when you compiled the backend once already).
-Install mold, then create the file `backend/.cargo/config.toml` and fill it with this:
-
-```toml
-[target.x86_64-unknown-linux-gnu]
-linker = "clang"
-rustflags = ["-C", "link-arg=-fuse-ld=/path/to/mold"]
-```
-
-Where `/path/to/mold` is likely `/usr/local/bin/mold` (check `which mold`!).
-
-
 ---
 
 ## Building manually
