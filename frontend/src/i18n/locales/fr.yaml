@@ -70,6 +70,30 @@ errors:
   unknown: Erreur inconnue.
   detailed-error-info: Detailed error information for developers
   embedded: Une erreur est apparue dans l'application intégrée.
+  oidc-error:
+    title: Échec de la connexion (OIDC) # verify
+    access-denied: > # verify
+      <strong>Échec de la connexion</strong>: l'authentification externe a été
+      refusée.
+    internal-error: > # verify
+      <strong>Échec de la connexion</strong>: une erreur OIDC interne est
+      survenue. Ce n'est très probablement pas de votre faute. Vous pouvez
+      réessayer plus tard ou contacter un administrateur système.
+    temporarily-unavailable: > # verify
+      <strong>Échec de la connexion</strong>: le service d'authentification est
+      temporairement indisponible. Réessayez plus tard.
+    mapping-failed: > # verify
+      <strong>Échec de la connexion</strong>: vous avez été authentifié(e) avec
+      succès, mais les informations relatives à votre compte n'ont pas pu être
+      traitées. Veuillez contacter un administrateur système.
+    unknown-user: > # verify
+      <strong>Échec de la connexion</strong>: vous avez été authentifié(e) avec
+      succès, mais votre compte n'est pas connu de ce portail vidéo. Veuillez
+      contacter un administrateur système.
+    user-lookup-failed: > # verify
+      <strong>Échec de la connexion</strong>: vous avez été authentifié(e) avec
+      succès, mais les informations relatives à votre compte n'ont pas pu être
+      récupérées. Réessayez plus tard.
 
 not-found:
   page-not-found: la page n'a pas été trouvée

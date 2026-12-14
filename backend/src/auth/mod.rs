@@ -1,4 +1,4 @@
-use std::{borrow::Cow, collections::HashSet, time::Duration};
+use std::{borrow::Cow, collections::HashSet, fmt, time::Duration};
 
 use base64::Engine;
 use cookie::Cookie;
@@ -11,27 +11,38 @@ use serde::Deserialize;
 use tokio_postgres::Error as PgError;
 
 use crate::{
+    Never,
     config::Config,
-    db::util::select,
-    http::{response, Context, Response},
+    db::{self, util::select},
+    http::{self, Context, Response, response},
     prelude::*,
-    util::{download_body, ByteBody}, Never,
+    util::{ByteBody, download_body},
 };
 
 
 mod cache;
 mod config;
+mod enrich;
 mod handlers;
+mod mapping;
+pub mod oidc;
+mod opencast;
 mod session_id;
 mod jwt;
+mod user;
 
-use self::config::CallbackCacheDuration;
+use self::{
+    config::CallbackCacheDuration,
+    enrich::Enrich,
+    mapping::{Mapping, Variables},
+};
 pub(crate) use self::{
     cache::Caches,
     config::{AuthConfig, AuthSource, CallbackUri},
     session_id::SessionId,
     jwt::{JwtConfig, JwtContext},
-    handlers::{handle_post_session, handle_delete_session, handle_post_login},
+    user::{User, UserData},
+    handlers::{handle_post_session, handle_delete_session, handle_post_login, handle_logout},
 };
 
 
@@ -73,17 +84,6 @@ pub(crate) enum AuthState {
     Anonymous,
     TrustedExternal,
     User(User),
-}
-
-/// Data about a user.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct User {
-    pub(crate) username: String,
-    pub(crate) display_name: String,
-    pub(crate) email: Option<String>,
-    pub(crate) roles: HashSet<String>,
-    pub(crate) user_role: String,
-    pub(crate) user_realm_handle: Option<String>,
 }
 
 impl AuthState {
@@ -152,7 +152,7 @@ impl User {
         db: &Client,
         ctx: &Context,
     ) -> Result<Option<Self>, Response> {
-        let mut out = match &ctx.config.auth.source {
+        let out = match &ctx.config.auth.source {
             AuthSource::None => None,
             AuthSource::TobiraSession => Self::from_session(headers, db, &ctx.config.auth).await?,
             AuthSource::Callback(uri) => {
@@ -160,8 +160,7 @@ impl User {
             }
         };
 
-        if let Some(user) = &mut out {
-            user.add_default_roles();
+        if let Some(user) = &out {
             // TODO: consider not awaiting here. The result is not important and
             // we can finish the rest of the API in the meantime.
             ctx.auth_caches.user.upsert_user_info(user, db).await;
@@ -213,14 +212,15 @@ impl User {
                 .to_owned()
         });
 
-        Ok(Some(Self {
+        // The data was checked when the session was created.
+        Ok(Some(Self::from_data_unchecked(UserData {
             username,
             display_name: mapping.display_name.of(&row),
             email: mapping.email.of(&row),
             roles: roles.into_iter().collect(),
             user_role,
             user_realm_handle,
-        }))
+        })))
     }
 
     /// Handler for value `auth.source = "callback:..."`. Forwards the relevant
@@ -242,11 +242,7 @@ impl User {
         }
 
         if let Some(relevant_cookies) = &ctx.config.auth.callback.relevant_cookies {
-            headers.get_all(hyper::header::COOKIE)
-                .into_iter()
-                .filter_map(|value| value.to_str().ok()) // Ignore non-UTF8 cookies
-                .flat_map(|value| Cookie::split_parse(value))
-                .filter_map(|r| r.ok()) // Ignore unparsable cookies
+            all_cookies_of(headers)
                 .filter(|cookie| relevant_cookies.iter().any(|rc| cookie.name() == rc))
                 .for_each(|cookie| {
                     // Unwrap is fine: this value was a `HeaderValue` before.
@@ -342,26 +338,15 @@ impl User {
         }
         match deserialized {
             Ok(CallbackResponse::User {
-                username, display_name, email, user_role, mut roles, user_realm_handle,
+                username, display_name, email, user_role, roles, user_realm_handle,
             }) => {
-                // Validate values
-                let any_empty = username.is_empty() || display_name.is_empty()
-                    || user_role.is_empty() || roles.contains("")
-                    || user_realm_handle.as_ref().is_some_and(|s| s.is_empty());
-                if any_empty {
-                    error!("Auth callback returned empty strings as user info");
-                    return Err(callback_bad_gateway());
-                }
-                if !ctx.config.auth.is_user_role(&user_role) {
-                    error!("Auth callback returned a user role that does not start \
-                        with the configured user role prefix.");
-                    return Err(callback_bad_gateway());
-                }
-
-                roles.insert(user_role.clone());
-                Ok(Some(Self {
+                let data = UserData {
                     username, display_name, email, roles, user_role, user_realm_handle,
-                }))
+                };
+                Self::from_data(data, &ctx.config.auth).map(Some).map_err(|e| {
+                    error!("Auth callback returned invalid user info: {e}");
+                    callback_bad_gateway()
+                })
             },
             Ok(CallbackResponse::NoUser) => Ok(None),
             Err(e) => {
@@ -373,7 +358,13 @@ impl User {
 
     /// Creates a new session for this user and persists it in the database.
     /// Should only be called if the auth mode is `LoginProxy`.
-    pub(crate) async fn persist_new_session(&self, db: &Client) -> Result<SessionId, PgError> {
+    ///
+    /// `oidc_id_token` is the raw ID token if the user logged in via OIDC.
+    pub(crate) async fn persist_new_session(
+        &self,
+        oidc_id_token: Option<&str>,
+        db: &Client,
+    ) -> Result<SessionId, PgError> {
         let session_id = SessionId::new();
 
         // A collision is so unfathomably unlikely that we don't check for it
@@ -384,26 +375,16 @@ impl User {
         db.execute_raw(
             "insert into \
                 user_sessions (id, username, display_name, roles, user_role, \
-                    email, user_realm_handle) \
-                values ($1, $2, $3, $4, $5, $6, $7)",
+                    email, user_realm_handle, oidc_id_token) \
+                values ($1, $2, $3, $4, $5, $6, $7, $8)",
             dbargs![
                 &session_id, &self.username, &self.display_name,
                 &roles, &self.user_role, &self.email, &self.user_realm_handle,
+                &oidc_id_token,
             ],
         ).await?;
 
         Ok(session_id)
-    }
-
-    /// Makes sure this user has the roles `ROLE_ANONYMOUS` and `ROLE_USER`.
-    pub(crate) fn add_default_roles(&mut self) {
-        // The conditionals are to prevent heap allocations when unnecessary.
-        if !self.roles.contains(ROLE_ANONYMOUS) {
-            self.roles.insert(ROLE_ANONYMOUS.into());
-        }
-        if !self.roles.contains(ROLE_USER) {
-            self.roles.insert(ROLE_USER.into());
-        }
     }
 }
 
@@ -547,4 +528,71 @@ pub(crate) fn callback_bad_gateway() -> Response {
         .status(StatusCode::BAD_GATEWAY)
         .body("Bad gateway: broken auth callback".into())
         .unwrap()
+}
+
+fn all_cookies_of(headers: &HeaderMap) -> impl Iterator<Item = Cookie<'_>> {
+    headers.get_all(hyper::header::COOKIE)
+        .into_iter()
+        .filter_map(|value| value.to_str().ok()) // Ignore non-UTF8 cookies
+        .flat_map(|value| Cookie::split_parse(value))
+        .filter_map(|r| r.ok()) // Ignore unparsable cookies
+}
+
+/// Creates a session for the given user and returns the cookie to set.
+/// `oidc_id_token` is the raw ID token if the user logged in via OIDC.
+async fn create_session_with_cookies(
+    user: User,
+    oidc_id_token: Option<&str>,
+    ctx: &Context,
+) -> Result<Cookie<'static>, Response> {
+    // TODO: check if a user is already logged in? And remove that session then?
+
+    let db = db::get_conn_or_service_unavailable(&ctx.db_pool).await?;
+    let session_id = user.persist_new_session(oidc_id_token, &db).await.map_err(|e| {
+        error!("DB query failed when adding new user session: {}", e);
+        http::response::internal_server_error()
+    })?;
+    debug!("Persisted new session for '{}'", user.username);
+
+    Ok(session_id.set_cookie(ctx.config.auth.session.duration).into_owned())
+}
+
+
+/// Reason why resolving a user failed.
+#[derive(Debug)]
+pub(crate) enum ResolveUserError {
+    /// Evaluating the mapping failed or resulted in an invalid user.
+    Mapping(anyhow::Error),
+
+    /// An enricher that is configured as required does not know the user.
+    UnknownToEnricher,
+
+    /// An enricher failed, e.g. because it could not reach its data source.
+    EnricherFailed(anyhow::Error),
+}
+
+impl fmt::Display for ResolveUserError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Mapping(e) => write!(f, "could not map data to user: {e:#}"),
+            Self::UnknownToEnricher => f.write_str("user is unknown to a required enricher"),
+            Self::EnricherFailed(e) => write!(f, "enricher failed: {e:#}"),
+        }
+    }
+}
+
+/// Builds a user from the given variables (the data provided by the auth
+/// source): evaluates the `username` expression, runs all enrichers and then
+/// evaluates the rest of the mapping.
+async fn resolve_user(
+    mapping: &Mapping,
+    enrich: &Enrich,
+    mut variables: Variables,
+    ctx: &Context,
+) -> Result<User, ResolveUserError> {
+    let username = mapping.eval_username(&variables).map_err(ResolveUserError::Mapping)?;
+    enrich.run(&username, &mut variables, ctx).await?;
+    let data = mapping.eval_rest(username, variables).map_err(ResolveUserError::Mapping)?;
+    User::from_data(data, &ctx.config.auth)
+        .map_err(|e| ResolveUserError::Mapping(anyhow!("mapping resulted in invalid user: {e}")))
 }

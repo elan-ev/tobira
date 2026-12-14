@@ -7,11 +7,12 @@ use scc::{hash_map::Entry, HashMap};
 
 use crate::{auth::config::CallbackCacheDuration, config::Config, prelude::*};
 
-use super::User;
+use super::{User, oidc::DiscoveryCache};
 
 pub struct Caches {
     pub(crate) user: UserCache,
     pub(crate) callback: AuthCallbackCache,
+    pub(crate) oidc_discovery: DiscoveryCache,
 }
 
 impl Caches {
@@ -19,6 +20,7 @@ impl Caches {
         Self {
             user: UserCache::new(),
             callback: AuthCallbackCache::new(),
+            oidc_discovery: DiscoveryCache::new(),
         }
     }
 

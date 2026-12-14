@@ -48,6 +48,13 @@ const redirect = (target: string) => {
         redirect(window.sessionStorage.getItem(REDIRECT_STORAGE_KEY) ?? "/");
     }
 
+    // Special route that the backend redirects to after it has created a
+    // session itself (e.g. OIDC callback). All that's left to do is to send
+    // the user back to the page they came from, or the home page.
+    if (window.location.pathname === "/~post-login") {
+        redirect(window.sessionStorage.getItem(REDIRECT_STORAGE_KEY) ?? "/");
+    }
+
     // Potentially redirect to previous page after login.
     //
     // When clicking on the login button, the (then) current page is stored in

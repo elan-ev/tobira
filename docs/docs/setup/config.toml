@@ -308,7 +308,11 @@
 # (not via `<a>`, but through JavaScript) links to Tobira's own login page.
 #login_link =
 
-# Link of the logout button.
+# Where users are sent to when they click the logout button. If Tobira's
+# session management is used, the session is deleted first. If not set,
+# users are sent to the home page (or, if they logged in via OIDC, to
+# the IdP first: see `auth.src.oidc.logout`). Can be a full URL or a path
+# starting with `/`.
 #logout_link =
 
 # A shared secret for **trusted** external applications. Send this value
@@ -377,6 +381,108 @@
 # An additional note that is displayed on the login page. If not set, no
 # additional note is shown.
 #note =
+
+
+# Configuration for auth sources.
+[auth.src]
+[auth.src.oidc]
+# Whether OIDC is enabled. Note: in the future, the auth config will change
+# and OIDC will be enabled differently.
+#
+# Default value: false
+#enabled = false
+
+# Issuer URL of the IdP, e.g. `https://foo.com/realms/bar`. Has to be
+# exactly the value the IdP uses for itself (`issuer` in its
+# `/.well-known/openid-configuration`), including a trailing `/`, if any.
+#issuer_url =
+
+# The client identifier registered with the identity provider.
+#client_id =
+
+# The secret to authenticate against the identity provider.
+#client_secret =
+
+# List of scopes to request from the provider. Must include `openid`.
+#
+# Default value: "openid profile email"
+#scope = "openid profile email"
+
+# What happens when a user who logged in via OIDC logs out of Tobira.
+# - "provider": the Tobira session is deleted and the user is then sent
+#   to the IdP to be logged out there as well. Afterwards, the IdP sends
+#   the user back to Tobira: for that, Tobira's URL with path `/` (e.g.
+#   `https://tobira.my-uni.edu/`) has to be registered at the IdP as
+#   "post logout redirect URI". If the IdP does not support this kind of
+#   logout, users are only logged out of Tobira.
+# - "local": only the Tobira session is deleted. The user stays logged in
+#   at the IdP, so clicking "login" again likely logs them in without
+#   asking for a password.
+#
+# Ignored if `auth.logout_link` is set.
+#
+# Default value: "provider"
+#logout = "provider"
+
+# Defines how to build a Tobira user from the data the IdP provides
+# (claims). Each value is a CEL expression (see https://cel.dev) that is
+# evaluated on every login. If evaluating any expression fails (e.g. due
+# to accessing a claim that does not exist), the login fails.
+#
+# Variables available to all expressions:
+# - `claims`: claims from the ID token and from the userinfo endpoint
+#   combined. If a claim exists in both, the one from the ID token is used.
+# - `id_token`: only the claims from the ID token.
+# - `userinfo`: only the claims from the userinfo endpoint.
+# - `username`: the result of the `username` expression (not available
+#   in the `username` expression itself).
+# - `opencast`: only if `enrich.opencast` is set, see `enrich`.
+#
+# Fields: `username`, `display_name`, `user_role` and `roles` (list of
+# strings) are required, `email` and `user_realm_handle` are optional.
+# `username` and `user_role` have to be identical to the ones the user
+# has in Opencast. Required if OIDC is enabled.
+#
+# Use `claims.?foo` to access a claim that might not exist. As CEL
+# expressions often contain `"`, it's best to use TOML's single quoted
+# strings. Example:
+#
+#     [auth.src.oidc.mapping]
+#     username = 'claims.preferred_username'
+#     display_name = 'claims.name'
+#     email = 'claims.?email'
+#     user_role = '"ROLE_USER_" + username'
+#     roles = 'claims.?groups.orValue([]).map(g, "ROLE_GROUP_" + g)'
+#mapping =
+
+# Additional data sources that are queried on every login, after the
+# `username` expression of the mapping was evaluated. Their data is
+# available as variables to all other expressions of the mapping.
+#
+# `opencast`: asks Opencast what it knows about the user with that
+# username. Not set by default, meaning Opencast is not asked. Possible
+# values:
+# - "required": the login fails if Opencast does not know the user.
+# - "optional": users unknown to Opencast can still log in.
+#
+# With either value, the login fails if Opencast cannot be reached. The
+# data is available as variable `opencast` with these fields: `roles`
+# (list of strings), `user_role`, `name` and `email`. For users unknown
+# to Opencast, `roles` is empty and all other fields do not exist: use
+# `opencast.?name` or `has(opencast.user_role)` to deal with that.
+# `email` might also not exist for known users. Example:
+#
+#     [auth.src.oidc.enrich]
+#     opencast = "required"
+#
+#     [auth.src.oidc.mapping]
+#     username = 'claims.preferred_username'
+#     display_name = 'claims.name'
+#     user_role = 'opencast.user_role'
+#     roles = 'opencast.roles'
+#
+# Default value: {  }
+#enrich = {  }
 
 
 # JWT configuration. See documentation for more information.

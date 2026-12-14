@@ -67,6 +67,30 @@ errors:
   unknown: Unbekannter Fehler.
   detailed-error-info: Detaillierte Fehlerinformationen für Entwickler
   embedded: In der eingebetteten Anwendung ist ein Fehler aufgetreten.
+  oidc-error:
+    title: Anmeldung fehlgeschlagen (OIDC)
+    access-denied: >
+      <strong>Anmeldung fehlgeschlagen</strong>: Die externe Authentifizierung
+      wurde verweigert.
+    internal-error: >
+      <strong>Anmeldung fehlgeschlagen</strong>: Ein interner OIDC-Fehler ist
+      aufgetreten. Dies ist höchstwahrscheinlich nicht Ihre Schuld. Sie können
+      es später nochmal versuchen oder einen Systemadministrator kontaktieren.
+    temporarily-unavailable: >
+      <strong>Anmeldung fehlgeschlagen</strong>: Der Authentifizierungsdienst
+      ist vorübergehend nicht verfügbar. Versuchen Sie es später nochmal.
+    mapping-failed: >
+      <strong>Anmeldung fehlgeschlagen</strong>: Sie wurden erfolgreich
+      authentifiziert, aber die Informationen zu Ihrem Konto konnten nicht
+      verarbeitet werden. Bitte kontaktieren Sie einen Systemadministrator.
+    unknown-user: >
+      <strong>Anmeldung fehlgeschlagen</strong>: Sie wurden erfolgreich
+      authentifiziert, aber Ihr Konto ist diesem Videoportal nicht bekannt.
+      Bitte kontaktieren Sie einen Systemadministrator.
+    user-lookup-failed: >
+      <strong>Anmeldung fehlgeschlagen</strong>: Sie wurden erfolgreich
+      authentifiziert, aber die Informationen zu Ihrem Konto konnten nicht
+      abgerufen werden. Versuchen Sie es später nochmal.
 
 not-found:
   page-not-found: Seite nicht gefunden

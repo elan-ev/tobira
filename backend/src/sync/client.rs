@@ -21,7 +21,7 @@ use crate::{
     model::{AclItem, OpencastId},
     prelude::*,
     sync::harvest::HarvestResponse,
-    util::{download_body, HttpHost},
+    util::{self, download_body, HttpHost},
 };
 
 use super::VersionResponse;
@@ -141,6 +141,64 @@ impl OcClient {
 
         let (out, _) = self.deserialize_response(response, &uri).await?;
         Ok(out)
+    }
+
+    /// Requests `/info/me.json`, authenticating as specified by `mode`.
+    ///
+    /// Returns `Ok(None)` if Opencast rejects the user's credentials
+    /// (`AuthMode::User`), does not know the user (`AuthMode::Sudo`) or treats
+    /// the request as anonymous. Any other problem is returned as error.
+    pub(crate) async fn info_me(&self, mode: AuthMode<'_>) -> Result<Option<InfoMeResponse>> {
+        let uri = self.sync_node.clone().with_path_and_query("/info/me.json");
+        let builder = Request::builder().uri(&uri);
+        let builder = match mode {
+            // We use basic auth here: our configuration checks already assert
+            // that we use HTTPS or Opencast is running on the same machine
+            // (or the admin has explicitly opted out of this check).
+            AuthMode::User { username, password } => builder.header(
+                http::header::AUTHORIZATION,
+                util::basic_auth_header(username, password).expose_secret(),
+            ),
+            AuthMode::Sudo { as_user } => {
+                let as_user = http::HeaderValue::from_str(as_user).with_context(|| format!(
+                    "username '{as_user}' cannot be sent to Opencast as HTTP header value",
+                ))?;
+                builder
+                    .header(http::header::AUTHORIZATION, self.auth_header.expose_secret())
+                    .header("X-RUN-AS-USER", as_user)
+            }
+        };
+        let req = builder.body(RequestBody::empty()).expect("failed to build request");
+
+        let response = self.http_client.request(req)
+            .await
+            .with_context(|| format!("HTTP request failed (to '{uri}')"))?;
+
+        match (response.status(), mode) {
+            (StatusCode::OK, _) => {}
+            // Here, Opencast rejected our own credentials, which says nothing
+            // about the user we asked for.
+            (StatusCode::UNAUTHORIZED, AuthMode::Sudo { .. }) => bail!(
+                "Requesting '{}' with login '{}:******' returned {}. \
+                    Check 'opencast.user' and 'opencast.password'!",
+                uri, self.username, StatusCode::UNAUTHORIZED,
+            ),
+            (StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN, _) => return Ok(None),
+            (status, _) => bail!("unexpected HTTP status {status} from '{uri}'"),
+        }
+
+        let body = download_body(response.into_body()).await
+            .with_context(|| format!("failed to download body from '{uri}'"))?;
+        let info: InfoMeResponse = serde_json::from_slice(&body)
+            .with_context(|| format!("failed to deserialize response from '{uri}'"))?;
+
+        // If all roles are `ROLE_ANONYMOUS`, Opencast treated the request as
+        // unauthenticated.
+        if info.roles.iter().all(|role| role == crate::auth::ROLE_ANONYMOUS) {
+            return Ok(None);
+        }
+
+        Ok(Some(info))
     }
 
     pub async fn delete<T: OpencastItem>(&self, endpoint: &T) -> Result<Response<Incoming>> {
@@ -425,6 +483,39 @@ impl OcClient {
 pub struct ExternalApiVersions {
     pub default: String,
     pub versions: Vec<String>,
+}
+
+/// How a request to Opencast is authenticated.
+#[derive(Clone, Copy)]
+pub(crate) enum AuthMode<'a> {
+    /// Use the given credentials (via HTTP Basic auth).
+    User {
+        username: &'a str,
+        password: &'a str,
+    },
+
+    /// Use the configured Opencast user (`opencast.user`), but act as the
+    /// given user via `X-RUN-AS-USER`. Requires the configured user to have
+    /// `ROLE_SUDO`, which admins implicitly have.
+    Sudo {
+        as_user: &'a str,
+    },
+}
+
+/// Response of `/info/me.json` (only the parts we are interested in).
+#[derive(Debug, Deserialize)]
+pub(crate) struct InfoMeResponse {
+    pub(crate) roles: Vec<String>,
+    pub(crate) user: InfoMeUser,
+    #[serde(rename = "userRole")]
+    pub(crate) user_role: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct InfoMeUser {
+    pub(crate) name: String,
+    pub(crate) username: String,
+    pub(crate) email: Option<String>,
 }
 
 /// ACL structure used in Opencast (different from the structure used in Tobira)
