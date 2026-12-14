@@ -2353,9 +2353,9 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "reinda"
-version = "0.3.0"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "12312d1d8208b396c947429ff83f92c6da671c0bbb51971df2fcc3d1417f2316"
+checksum = "38fbfef4ebb9e63e36893a96a560c533a52b4d089993aa562dbc068ec66c9361"
 dependencies = [
  "ahash",
  "aho-corasick",
@@ -2366,20 +2366,19 @@ dependencies = [
  "glob",
  "reinda-macros",
  "sha2 0.10.9",
- "thiserror 1.0.69",
  "tokio",
 ]
 
 [[package]]
 name = "reinda-macros"
-version = "0.0.4"
+version = "0.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8b117146cd5ea075441f690927fe5fa64cde4b71010dde6bf5f02e4b6b92fc5a"
+checksum = "83e6ef711371ddbe020613705e72914a61925209b22f9af7bbf76a65476af18b"
 dependencies = [
  "brotli",
  "cfg_aliases",
  "glob",
- "litrs 0.4.2",
+ "litrs 1.0.1",
  "proc-macro2",
  "quote",
 ]
