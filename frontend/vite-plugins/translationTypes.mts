@@ -18,7 +18,7 @@ export const translationTypes = (): Plugin => {
         const target = path.join(root, TARGET);
 
         // Writing it on every build would make file watchers that don't
-        // ignore it (e.g. `watchexec --watch src`) rebuild endlessly.
+        // ignore it rebuild endlessly.
         if (!existsSync(target) || readFileSync(target, "utf8") !== out) {
             writeFileSync(target, out);
         }

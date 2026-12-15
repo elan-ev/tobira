@@ -18,9 +18,9 @@ cd "$basedir"/../../backend || exit 1
 
 cargo build || exit 1
 
-# Only override schema if it changed. This is mainly to avoid 'clr.sh' being run
-# needlessly. We invoke tobira twice to avoid having to deal with temporary
-# files. The invocation is super fast anyway.
+# Only override schema if it changed. This is mainly to avoid triggering the
+# frontend watchers needlessly. We invoke tobira twice to avoid having to deal
+# with temporary files. The invocation is super fast anyway.
 schema_out=../frontend/src/schema.graphql
 ./target/debug/tobira export-api-schema | cmp --silent - $schema_out \
     || ./target/debug/tobira export-api-schema $schema_out

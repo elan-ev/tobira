@@ -51,7 +51,7 @@ Whenever you change the API code in a way that alters the GraphQL schema, you ha
 cargo run -- export-api-schema ../frontend/src/schema.graphql
 ```
 
-You also need to run the Relay compiler again (see next step).
+The frontend build and dev server pick up changes to it automatically (see next step).
 
 
 ### Check and build the frontend
@@ -64,32 +64,26 @@ As a first step, you need to download all required dependencies:
 npm ci
 ```
 
-Next, and whenever you change the GraphQL Schema or any GraphQL queries/fragments, you need to run the Relay compiler:
-
-```sh
-npx relay-compiler
-```
-
-Finally, and whenever you change frontend code, you need to run `npm run build:dev` (or `npm run build:release`), which builds the frontend into `build/` with Vite.
-This does not check types or lint your code; run `npm run typecheck` and `npm run lint` for that.
+Then, and whenever you change frontend code, you need to run `npm run build:dev` (or `npm run build:release`), which builds the frontend into `build/` with Vite.
+This also runs the Relay compiler, which generates TypeScript code for all GraphQL queries/fragments into `__generated__` folders.
+The build does not check types or lint your code; run `npm run typecheck` and `npm run lint` for that.
+Both need the generated code, so run them after a build (or with the dev server running).
 
 
 #### Dev server
 
-During development, you can use Vite's dev server instead of rebuilding on every change.
-Run these two commands in different terminal sessions:
+During development, you can use Vite's dev server instead of rebuilding on every change:
 
 ```sh
 npm run dev                  # Vite dev server on http://localhost:5173
-npx relay-compiler --watch
 ```
 
+It also reruns the Relay compiler whenever you change a source file or `schema.graphql`.
 Then start the backend (see below) with `TOBIRA_VITE_DEV_SERVER=http://localhost:5173 cargo run -- serve`.
 Its pages then load the frontend's code from the dev server, which reloads them whenever you change something.
 The backend still serves `index.html`, fonts and the service worker from `build/`, so run `npm run build:dev` once before
 and whenever you change one of these files.
 The dev server doesn't check types; run `npx tsc --watch` in another terminal for that (`./x.sh start` does).
-Note: `relay-compiler --watch` requires `watchman` to be installed!
 
 
 ### Building the backend
