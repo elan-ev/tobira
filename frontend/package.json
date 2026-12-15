@@ -17,7 +17,7 @@
     "typecheck": "tsc --skipLibCheck",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "clean:relay": "find src -path '__generated__' -delete",
+    "clean:relay": "find src -type d -name __generated__ -exec rm -r {} +",
     "test": "npm run build:dev && playwright test"
   },
   "browserslist": [
