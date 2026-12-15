@@ -1,9 +1,8 @@
 import yaml from "@rollup/plugin-yaml";
 import { defineConfig } from "vite";
-import relay from "vite-plugin-relay";
 
 import { paellaSkin } from "./vite-plugins/paellaSkin.mts";
-import { relayCompiler } from "./vite-plugins/relayCompiler.mts";
+import { relay } from "./vite-plugins/relay.mts";
 import { translationTypes } from "./vite-plugins/translationTypes.mts";
 
 
@@ -34,8 +33,7 @@ export default defineConfig(({ mode }) => ({
         translationTypes(),
         paellaSkin(),
         yaml(),
-        relayCompiler(),
-        relay,
+        relay(),
     ],
 
     build: {
