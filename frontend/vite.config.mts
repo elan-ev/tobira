@@ -1,7 +1,6 @@
 import yaml from "@rollup/plugin-yaml";
 import { defineConfig } from "vite";
 import relay from "vite-plugin-relay";
-import svgr from "vite-plugin-svgr";
 
 import { paellaSkin } from "./vite-plugins/paellaSkin.mts";
 import { translationTypes } from "./vite-plugins/translationTypes.mts";
@@ -31,7 +30,6 @@ export default defineConfig(({ mode }) => ({
     },
 
     plugins: [
-        svgr({ svgrOptions: { icon: true } }),
         translationTypes(),
         paellaSkin(),
         yaml(),
