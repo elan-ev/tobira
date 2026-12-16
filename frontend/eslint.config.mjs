@@ -90,6 +90,17 @@ export default [
         ],
     },
 
+    // Flag usage of `@deprecated` APIs. TypeScript itself doesn't complain about
+    // those, so without this, deprecations introduced by e.g. a types bump go
+    // unnoticed. This rule needs type information, so it is limited to the
+    // files covered by the tsconfig (which excludes `.js`/`.mjs` files).
+    {
+        files: ["**/*.ts", "**/*.tsx", "**/*.mts"],
+        rules: {
+            "@typescript-eslint/no-deprecated": "error",
+        },
+    },
+
     // // Config files can make use of Node stuff.
     // {
     //     files: ["./*.js"],

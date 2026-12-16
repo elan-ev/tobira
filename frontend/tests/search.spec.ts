@@ -135,18 +135,18 @@ for (const username of ["jose", "admin"] as const) {
 
         // Of the two unlisted videos, jose can only see the one where they have
         // write access to.
-        await input.type("unlisted");
+        await input.pressSequentially("unlisted");
         await expect(page.getByText("Unlisted video without series")).toBeVisible();
         await expect(page.getByText("Unlisted video in series"))[toBeVisibleIfAdmin]();
         await page.keyboard.press("Escape");
 
         // A video, even if listed, is not found if user has no read access.
-        await input.type("private");
+        await input.pressSequentially("private");
         await expect(page.getByText("Very secret private video"))[toBeVisibleIfAdmin]();
         await page.keyboard.press("Escape");
 
         // Listed & readable appear, even if user has no write access.
-        await input.type("cat");
+        await input.pressSequentially("cat");
         await expect(page.getByText("Black Cat (protected)")).toBeVisible();
     });
 }

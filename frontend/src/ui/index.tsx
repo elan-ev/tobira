@@ -172,6 +172,8 @@ export const ellipsisOverflowCss = (lines: number): CSSObject => ({
         }
         : {
             display: "-webkit-box",
+            // Deprecated in csstype, but still required for the `-webkit-line-clamp` trick.
+            // eslint-disable-next-line @typescript-eslint/no-deprecated
             WebkitBoxOrient: "vertical",
             WebkitLineClamp: lines,
         },
