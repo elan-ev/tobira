@@ -1613,8 +1613,6 @@ dependencies = [
 [[package]]
 name = "juniper"
 version = "0.18.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "571c64a26767dad86fe8271719cc43dd503a55607813c9ec3db5134bb2137270"
 dependencies = [
  "anyhow",
  "arcstr",
@@ -1638,8 +1636,6 @@ dependencies = [
 [[package]]
 name = "juniper_codegen"
 version = "0.18.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "efe73f508ada06adcf00ef6b149d93fe5aad0413def8865840230fb0d64196a0"
 dependencies = [
  "derive_more",
  "proc-macro2",

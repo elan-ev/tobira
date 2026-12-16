@@ -15,3 +15,8 @@ Base is `40f94024cda09a90b2784121d3237585c7eb8513` with these two PRs applied on
 - https://github.com/meilisearch/meilisearch-rust/pull/632 (head `737b519ddc10561bb4905c706f7b1a8d6d509857`)
 
 I removed `examples/`, `.git`, `Cargo.lock` (not used anyway if used as library) and a bunch of Rust-unrelated files to shrink the size of this.
+
+## `juniper` & `juniper_codegen`
+
+Base is the `juniper-v0.18.0` tag (`4990654ab760ded34bf0b55681535dc2b41a88cb`).
+Both crate directories are copied unchanged, except that I removed `CHANGELOG.md`, `release.toml` and (only `juniper`) `Makefile` and `package.json`.
