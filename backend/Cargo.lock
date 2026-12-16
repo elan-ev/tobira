@@ -1638,6 +1638,7 @@ name = "juniper_codegen"
 version = "0.18.0"
 dependencies = [
  "derive_more",
+ "indexmap",
  "proc-macro2",
  "quote",
  "syn 3.0.9",
