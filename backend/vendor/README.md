@@ -20,5 +20,6 @@ I removed `examples/`, `.git`, `Cargo.lock` (not used anyway if used as library)
 
 Base is the `juniper-v0.18.0` tag (`4990654ab760ded34bf0b55681535dc2b41a88cb`) with these PRs applied on top:
 - https://github.com/graphql-rust/juniper/pull/1430 (head `43f9fa644a51c7e9f8f68eb145bbbd3183a32dc8`)
+- https://github.com/graphql-rust/juniper/pull/1432 (head `896d2c3e1ce3f8b5f29f569b30c7bb5c80e992d0`)
 
 Apart from that, both crate directories are copied unchanged, except that I removed `CHANGELOG.md`, `release.toml` and (only `juniper`) `Makefile` and `package.json`.
