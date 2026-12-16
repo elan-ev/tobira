@@ -1,11 +1,9 @@
 import { Fragment, ReactNode } from "react";
-import { LuChevronLeft, LuChevronRight } from "react-icons/lu";
+import { LuChevronFirst, LuChevronLast, LuChevronLeft, LuChevronRight } from "react-icons/lu";
 import { ParseKeys } from "i18next";
 
 import { COLORS } from "../color";
 import { focusStyle } from ".";
-import FirstPage from "../icons/first-page.svg?react";
-import LastPage from "../icons/last-page.svg?react";
 import { useTranslation } from "react-i18next";
 import { css } from "@emotion/react";
 
@@ -42,7 +40,7 @@ export const PaginationNav: React.FC<PaginationNavProps> = ({
         {
             key: "first",
             label: "manage.table.navigation.first",
-            icon: <FirstPage />,
+            icon: <LuChevronFirst />,
             disabled: !hasPrevPage,
             targetPage: hasPrevPage ? 1 : currentPage,
         },
@@ -63,7 +61,7 @@ export const PaginationNav: React.FC<PaginationNavProps> = ({
         {
             key: "last",
             label: "manage.table.navigation.last",
-            icon: <LastPage />,
+            icon: <LuChevronLast />,
             disabled: !hasNextPage,
             targetPage: hasNextPage ? totalPages : currentPage,
         },
