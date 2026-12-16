@@ -1,7 +1,9 @@
 import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { graphql, useMutation } from "react-relay";
-import { matchTag, ProtoButton, Spinner, WithTooltip } from "@opencast/appkit";
+import {
+    matchTag, PlaylistIcon, ProtoButton, SeriesIcon, Spinner, WithTooltip,
+} from "@opencast/appkit";
 
 import { RootLoader } from "../../layout/Root";
 import { loadQuery } from "../../relay";
@@ -13,8 +15,6 @@ import {
     BookmarksManageQuery, BookmarksManageQuery$data,
 } from "./__generated__/BookmarksManageQuery.graphql";
 import { NotAuthorized } from "../../ui/error";
-import SeriesIcon from "../../icons/series.svg?react";
-import PlaylistIcon from "../../icons/playlist.svg?react";
 import { LucideBookmarkOff } from "lucide-react";
 import { Link } from "../../router";
 import { DirectPlaylistRoute } from "../Playlist";

@@ -12,7 +12,7 @@ import type { i18n } from "i18next";
 import {
     match, unreachable, ProtoButton, screenWidthAtMost, screenWidthAbove,
     useColorScheme, Floating, FloatingHandle, useFloatingItemProps, bug,
-    matchTag, notNullish,
+    matchTag, notNullish, SeriesIcon,
 } from "@opencast/appkit";
 import { keyframes } from "@emotion/react";
 import { IconType } from "react-icons";
@@ -29,7 +29,6 @@ import {
 import { PlaylistBlockPlaylistData$data } from "./__generated__/PlaylistBlockPlaylistData.graphql";
 import { floatingMenuProps, keyOfId } from "../../util";
 import { Link } from "../../router";
-import SeriesIcon from "../../icons/series.svg?react";
 import { isPastLiveEvent, isUpcomingLiveEvent } from "../Video";
 import { Thumbnail } from "../Thumbnail";
 import { PrettyDate } from "../time";

@@ -11,8 +11,8 @@ import { HiOutlineFire, HiOutlineTranslate } from "react-icons/hi";
 import {
     ProtoButton, screenWidthAbove, screenWidthAtMost, Spinner,
     HeaderMenuItemDef, HeaderMenuProps, WithHeaderMenu, checkboxMenuItem, useColorScheme,
+    KeyboardWideIcon, PlaylistIcon, SeriesIcon,
 } from "@opencast/appkit";
-import KeyboardWide from "@opencast/appkit/dist/icons/keyboard-wide.svg?react";
 
 import { BREAKPOINT_MEDIUM } from "../../GlobalStyle";
 import i18n, { languages } from "../../i18n";
@@ -30,8 +30,6 @@ import { ManageVideosRoute } from "../../routes/manage/Video";
 import { LoginLink } from "../../routes/util";
 import { CREDENTIALS_STORAGE_KEY } from "../../routes/Video";
 import { ManageSeriesRoute } from "../../routes/manage/Series";
-import SeriesIcon from "../../icons/series.svg?react";
-import PlaylistIcon from "../../icons/playlist.svg?react";
 import { CreateSeriesRoute } from "../../routes/manage/Series/Create";
 import { SHORTCUTS, ShortcutsOverview, useShortcut } from "../../ui/Shortcuts";
 import { ModalHandle } from "../../ui/Modal";
@@ -128,7 +126,7 @@ const ShortcutsButton: React.FC = () => {
 
     return <div css={{ [screenWidthAtMost(BREAKPOINT_MEDIUM)]: { display: "none" } }}>
         <ActionIcon title={t("shortcuts.title")} onClick={openModal}>
-            <KeyboardWide />
+            <KeyboardWideIcon />
         </ActionIcon>
         <ShortcutsOverview {...{ modalRef }} />
     </div>;
