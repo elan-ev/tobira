@@ -1,7 +1,6 @@
 import { PropsWithChildren, useEffect } from "react";
-import { useBeforeunload } from "react-beforeunload";
 import { useTranslation } from "react-i18next";
-import { match } from "@opencast/appkit";
+import { match, useUnloadBlocker } from "@opencast/appkit";
 
 import { Link, useRouter } from "../router";
 import CONFIG from "../config";
@@ -89,27 +88,19 @@ export const sortRealms = <T extends { readonly name?: string | null }>(
 /**
  * Whenever the current route/page is about to be unloaded (due to browser
  * reloads, a tab being closed, or the route being changed), AND when
- * `shouldBlock` or `shouldBlock()` is `true`, then the navigation attempt is
- * blocked. That means that the user is asked whether they really want to
- * leave. The user can still say "yes" and proceed with the navigation.
+ * `shouldBlock` is `true`, then the navigation attempt is blocked. That means
+ * that the user is asked whether they really want to leave. The user can still
+ * say "yes" and proceed with the navigation.
  */
-export const useNavBlocker = (shouldBlock: boolean | (() => boolean)) => {
+export const useNavBlocker = (shouldBlock: boolean) => {
     const { t } = useTranslation();
     const router = useRouter();
 
-    const shouldBlockImpl = typeof shouldBlock === "boolean"
-        ? () => shouldBlock
-        : shouldBlock;
-
-    useBeforeunload(event => {
-        if (shouldBlockImpl()) {
-            event.preventDefault();
-        }
-    });
+    useUnloadBlocker(shouldBlock);
 
     useEffect(() => (
         router.listenBeforeNav(() => (
-            shouldBlockImpl() && !window.confirm(t("general.leave-page-confirmation"))
+            shouldBlock && !window.confirm(t("general.leave-page-confirmation"))
                 ? "prevent-nav"
                 : undefined
         ))
