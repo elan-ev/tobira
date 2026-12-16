@@ -8,18 +8,13 @@ use quote::quote;
 /// Value of a [GraphQL type][1] should be stored in a `res` binding in the generated code, before
 /// including this piece of code.
 ///
+/// The actual glue lives in [`juniper::macros::helper::resolve_value`], so it's monomorphized once
+/// per resolved type instead of being duplicated for every field.
+///
 /// [1]: https://spec.graphql.org/October2021#sec-Types
 pub(crate) fn sync_resolving_code() -> TokenStream {
     quote! {
-        ::juniper::IntoResolvable::into_resolvable(res, executor.context())
-            .and_then(|res| match res {
-                ::core::option::Option::Some((ctx, r)) => {
-                    executor.replaced_context(ctx).resolve_with_ctx(info, &r)
-                }
-                ::core::option::Option::None => {
-                    ::core::result::Result::Ok(::juniper::Value::null())
-                }
-            })
+        ::juniper::macros::helper::resolve_value(res, info, executor)
     }
 }
 
@@ -36,16 +31,28 @@ pub(crate) fn async_resolving_code(ty: Option<&syn::Type>) -> TokenStream {
     let ty = ty.map(|t| quote! { : #t });
 
     quote! {
-        ::std::boxed::Box::pin(::juniper::futures::FutureExt::then(fut, move |res #ty| async move {
-            match ::juniper::IntoResolvable::into_resolvable(res, executor.context())? {
-                ::core::option::Option::Some((ctx, r)) => {
-                    let subexec = executor.replaced_context(ctx);
-                    subexec.resolve_with_ctx_async(info, &r).await
-                }
-                ::core::option::Option::None => {
-                    ::core::result::Result::Ok(::juniper::Value::null())
-                }
-            }
-        }))
+        ::std::boxed::Box::pin(async move {
+            let res #ty = fut.await;
+            ::juniper::macros::helper::resolve_value_async(res, info, executor).await
+        })
     }
+}
+
+/// Generate the code resolving some already available (not a [`Future`]) value of a
+/// [GraphQL type][1] in an asynchronous manner.
+///
+/// Value of a [GraphQL type][1] should be stored in a `res` binding in the generated code, before
+/// including this piece of code.
+///
+/// Optional `ty` argument may be used to annotate a concrete type of the value.
+///
+/// [`Future`]: std::future::Future
+/// [1]: https://spec.graphql.org/October2021#sec-Types
+pub(crate) fn async_resolving_value_code(ty: Option<&syn::Type>) -> TokenStream {
+    let ty = ty.map(|t| quote! { : #t });
+
+    quote! {{
+        let res #ty = res;
+        ::std::boxed::Box::pin(::juniper::macros::helper::resolve_value_async(res, info, executor))
+    }}
 }

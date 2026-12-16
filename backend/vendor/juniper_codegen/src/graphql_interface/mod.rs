@@ -1212,13 +1212,13 @@ impl Definition {
     /// [1]: Self::implementers
     #[must_use]
     fn method_resolve_into_type_async_tokens(&self) -> TokenStream {
-        let resolving_code = generate::async_resolving_code(None);
+        let resolving_code = generate::async_resolving_value_code(None);
 
         let match_arms = self.implemented_for.iter().filter_map(|ty| {
             ty.path.segments.last().map(|ident| {
                 quote! {
                     Self::#ident(v) => {
-                        let fut = ::juniper::futures::future::ready(v);
+                        let res = v;
                         #resolving_code
                     }
                 }

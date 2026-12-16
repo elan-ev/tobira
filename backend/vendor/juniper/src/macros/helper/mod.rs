@@ -7,7 +7,10 @@ use std::convert::Infallible;
 use derive_more::with_trait::Display;
 use futures::future::{self, BoxFuture};
 
-use crate::{FieldError, InputValue, ScalarValue, ToScalarValue};
+use crate::{
+    FieldError, GraphQLValue, GraphQLValueAsync, InputValue, ScalarValue, ToScalarValue, Value,
+    executor::{ExecutionResult, Executor, IntoResolvable},
+};
 
 /// This trait is used by [`graphql_scalar`] macro to retrieve [`Error`] type from a [`Result`].
 ///
@@ -52,6 +55,57 @@ where
     S: Send + 'static,
 {
     Box::pin(future::err(err_unnamed_type(name)))
+}
+
+/// Resolves the value `res` returned by a field resolver (or a downcast of an
+/// interface/union) synchronously.
+///
+/// This is the glue code shared by all code-generated resolvers. It's a
+/// function (instead of being inlined by the macros) so that it's only
+/// monomorphized once per resolved type instead of once per field.
+pub fn resolve_value<'r, R, T, CtxT, S>(
+    res: R,
+    info: &T::TypeInfo,
+    executor: &Executor<'r, '_, CtxT, S>,
+) -> ExecutionResult<S>
+where
+    R: IntoResolvable<'r, S, T, CtxT>,
+    T: GraphQLValue<S>,
+    T::Context: 'r,
+    S: ScalarValue,
+{
+    match res.into_resolvable(executor.context())? {
+        Some((ctx, r)) => executor.replaced_context(ctx).resolve(info, &r),
+        None => Ok(Value::null()),
+    }
+}
+
+/// Resolves the value `res` returned by a field resolver (or a downcast of an
+/// interface/union) asynchronously.
+///
+/// This is the glue code shared by all code-generated resolvers. It's a
+/// function (instead of being inlined by the macros) so that it's only
+/// monomorphized once per resolved type instead of once per field.
+pub async fn resolve_value_async<'b, 'r, R, T, CtxT, S>(
+    res: R,
+    info: &'b T::TypeInfo,
+    executor: &'b Executor<'r, '_, CtxT, S>,
+) -> ExecutionResult<S>
+where
+    R: IntoResolvable<'r, S, T, CtxT>,
+    T: GraphQLValueAsync<S>,
+    T::TypeInfo: Sync,
+    T::Context: Sync + 'r,
+    S: ScalarValue + Send + Sync,
+{
+    match res.into_resolvable(executor.context())? {
+        Some((ctx, r)) => {
+            let sub_exec = executor.replaced_context(ctx);
+            r.resolve_async(info, sub_exec.current_selection_set(), &sub_exec)
+                .await
+        }
+        None => Ok(Value::null()),
+    }
 }
 
 /// Error of an [`InputValue`] not representing a [`ScalarValue`], used in macro expansions.

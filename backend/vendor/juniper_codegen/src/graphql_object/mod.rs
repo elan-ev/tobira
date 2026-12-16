@@ -706,7 +706,7 @@ impl Definition<Query> {
             .map(|field| {
                 let (name, mut res_ty, ident) = (&field.name, field.ty.clone(), &field.ident);
 
-                let mut res = if field.is_method() {
+                let res = if field.is_method() {
                     let args = field
                         .arguments
                         .as_ref()
@@ -723,11 +723,19 @@ impl Definition<Query> {
                     res_ty = parse_quote! { _ };
                     quote! { &self.#ident }
                 };
-                if !field.is_async {
-                    res = quote! { ::juniper::futures::future::ready(#res) };
-                }
-
-                let resolving_code = generate::async_resolving_code(Some(&res_ty));
+                let resolving_code = if field.is_async {
+                    let code = generate::async_resolving_code(Some(&res_ty));
+                    quote! {
+                        let fut = #res;
+                        #code
+                    }
+                } else {
+                    let code = generate::async_resolving_value_code(Some(&res_ty));
+                    quote! {
+                        let res = #res;
+                        #code
+                    }
+                };
 
                 quote! {
                     #[allow(deprecated, non_snake_case)]
@@ -744,7 +752,6 @@ impl Definition<Query> {
                             args: &'b ::juniper::Arguments<'_, #scalar>,
                             executor: &'b ::juniper::Executor<'_, '_, Self::Context, #scalar>,
                         ) -> ::juniper::BoxFuture<'b, ::juniper::ExecutionResult<#scalar>> {
-                            let fut = #res;
                             #resolving_code
                         }
                     }

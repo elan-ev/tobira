@@ -732,13 +732,13 @@ impl VariantDefinition {
         let ty = &self.ty;
         let ty_name = ty.to_token_stream().to_string();
         let expr = &self.resolver_code;
-        let resolving_code = generate::async_resolving_code(None);
+        let resolving_code = generate::async_resolving_value_code(None);
 
         quote! {
             match <#ty as ::juniper::GraphQLType<#scalar>>::name(info) {
                 ::core::option::Option::Some(name) => {
                     if type_name == name {
-                        let fut = ::juniper::futures::future::ready({ #expr });
+                        let res = { #expr };
                         return #resolving_code;
                     }
                 }

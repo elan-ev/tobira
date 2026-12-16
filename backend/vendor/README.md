@@ -25,5 +25,6 @@ Base is the `juniper-v0.18.0` tag (`4990654ab760ded34bf0b55681535dc2b41a88cb`) w
 And these patches of our own, to improve compile times:
 - Type-erase async selection set & list resolution (`juniper/src/{executor/mod.rs,types/async_await.rs,types/containers.rs}`).
   Similar idea as https://github.com/graphql-rust/juniper/pull/1431, which targets `master`.
+- Move per-field async glue of generated resolvers into runtime helpers `juniper::macros::helper::resolve_value(_async)` (`juniper/src/macros/helper/mod.rs`, `juniper_codegen/src/{common/generate.rs,graphql_interface/mod.rs,graphql_object/mod.rs,graphql_union/mod.rs}`).
 
 Apart from that, both crate directories are copied unchanged, except that I removed `CHANGELOG.md`, `release.toml` and (only `juniper`) `Makefile` and `package.json`.
