@@ -490,16 +490,21 @@ where
     }
 
     /// Resolve a single arbitrary value into an `ExecutionResult`
-    pub async fn resolve_async<T>(&self, info: &T::TypeInfo, value: &T) -> ExecutionResult<S>
+    ///
+    /// Not an `async fn`, as [`GraphQLValueAsync::resolve_async`] already
+    /// returns a boxed future (this avoids a state machine per `T`).
+    pub fn resolve_async<'b, T>(
+        &'b self,
+        info: &'b T::TypeInfo,
+        value: &'b T,
+    ) -> crate::BoxFuture<'b, ExecutionResult<S>>
     where
         T: GraphQLValueAsync<S, Context = CtxT> + ?Sized,
         T::TypeInfo: Sync,
         CtxT: Sync,
         S: Send + Sync,
     {
-        value
-            .resolve_async(info, self.current_selection_set, self)
-            .await
+        value.resolve_async(info, self.current_selection_set, self)
     }
 
     /// Resolve a single arbitrary value, mapping the context to a new type

@@ -1,9 +1,11 @@
 use std::{
+    future::Future,
     mem::{self, MaybeUninit},
     ptr,
 };
 
 use arcstr::ArcStr;
+use futures::stream::{FuturesOrdered, StreamExt as _};
 
 use crate::{
     ast::{FromInputValue, InputValue, Selection, ToInputValue},
@@ -14,6 +16,7 @@ use crate::{
         base::{GraphQLType, GraphQLValue},
     },
     value::{ScalarValue, Value},
+    BoxFuture,
 };
 
 impl<S, T> GraphQLType<S> for Option<T>
@@ -545,32 +548,50 @@ where
     Ok(Value::list(result))
 }
 
-async fn resolve_into_list_async<'a, 't, S, T, I>(
+fn resolve_into_list_async<'a, 't, S, T, I>(
     executor: &'a Executor<'a, 'a, T::Context, S>,
     info: &'a T::TypeInfo,
     items: I,
-) -> ExecutionResult<S>
+) -> impl Future<Output = ExecutionResult<S>> + Send + 'a
 where
     I: Iterator<Item = &'t T> + ExactSizeIterator,
     T: GraphQLValueAsync<S> + ?Sized + 't,
     T::TypeInfo: Sync,
     T::Context: Sync,
     S: ScalarValue + Send + Sync,
+    't: 'a,
 {
-    use futures::stream::{FuturesOrdered, StreamExt as _};
-
     let stop_on_null = executor
         .current_type()
         .list_contents()
         .expect("Current type is not a list type")
         .is_non_null();
 
-    let mut futures = items
-        .map(async |it| executor.resolve_into_value_async(info, it).await)
+    // Only creating the futures is generic over `T`; polling them and
+    // collecting the results is type-erased, so the `futures` machinery is
+    // monomorphized only once.
+    let futures = items
+        .map(|it| it.resolve_async(info, executor.current_selection_set(), executor))
         .collect::<FuturesOrdered<_>>();
 
+    collect_list_async(executor, stop_on_null, futures)
+}
+
+async fn collect_list_async<'a, S, CtxT>(
+    executor: &'a Executor<'a, 'a, CtxT, S>,
+    stop_on_null: bool,
+    mut futures: FuturesOrdered<BoxFuture<'a, ExecutionResult<S>>>,
+) -> ExecutionResult<S>
+where
+    CtxT: Sync,
+    S: ScalarValue + Send + Sync,
+{
     let mut values = Vec::with_capacity(futures.len());
-    while let Some(value) = futures.next().await {
+    while let Some(res) = futures.next().await {
+        let value = res.unwrap_or_else(|e| {
+            executor.push_error(e);
+            Value::null()
+        });
         if stop_on_null && value.is_null() {
             return Ok(value);
         }

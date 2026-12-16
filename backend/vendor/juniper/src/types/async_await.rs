@@ -1,5 +1,6 @@
 use std::{future, ops::ControlFlow};
 
+use arcstr::ArcStr;
 use auto_enums::enum_derive;
 use futures::stream::{FuturesOrdered, StreamExt as _};
 
@@ -105,9 +106,7 @@ where
         executor: &'a Executor<Self::Context, S>,
     ) -> BoxFuture<'a, ExecutionResult<S>> {
         if let Some(sel) = selection_set {
-            Box::pin(async move {
-                Ok(resolve_selection_set_into_async(self, info, sel, executor).await)
-            })
+            resolve_selection_set_into_async_ok(self, info, sel, executor)
         } else {
             panic!(
                 "GraphQLValueAsync::resolve_async() must be implemented by non-object output types",
@@ -137,20 +136,120 @@ where
 {
 }
 
-// Wrapper function around resolve_selection_set_into_async_recursive.
-// This wrapper is necessary because async fns can not be recursive.
-fn resolve_selection_set_into_async<'a, 'e, T, S>(
+/// Object-safe subset of [`GraphQLValueAsync`] needed to resolve a selection
+/// set.
+///
+/// [`resolve_selection_set_into_async_recursive`] works on a trait object of
+/// this instead of being generic over the resolved type, so that it (and all
+/// the `futures` machinery it uses) is only monomorphized once per
+/// `(ScalarValue, Context, TypeInfo)` instead of once per GraphQL type. It's
+/// implemented for `&T` (instead of `T`) to support `T: ?Sized`.
+trait SelectionSetTarget<S, CtxT, TI>: Send + Sync {
+    fn type_name(&self, info: &TI) -> Option<ArcStr>;
+
+    fn concrete_type_name(&self, context: &CtxT, info: &TI) -> String;
+
+    fn resolve_field_async<'a>(
+        &'a self,
+        info: &'a TI,
+        field_name: &'a str,
+        arguments: &'a Arguments<S>,
+        executor: &'a Executor<CtxT, S>,
+    ) -> BoxFuture<'a, ExecutionResult<S>>;
+
+    fn resolve_into_type_async<'a>(
+        &'a self,
+        info: &'a TI,
+        type_name: &str,
+        selection_set: Option<&'a [Selection<'a, S>]>,
+        executor: &'a Executor<'a, 'a, CtxT, S>,
+    ) -> BoxFuture<'a, ExecutionResult<S>>;
+}
+
+impl<T, S> SelectionSetTarget<S, T::Context, T::TypeInfo> for &T
+where
+    T: GraphQLValueAsync<S> + ?Sized,
+    T::TypeInfo: Sync,
+    T::Context: Sync,
+    S: ScalarValue + Send + Sync,
+{
+    fn type_name(&self, info: &T::TypeInfo) -> Option<ArcStr> {
+        (**self).type_name(info)
+    }
+
+    fn concrete_type_name(&self, context: &T::Context, info: &T::TypeInfo) -> String {
+        (**self).concrete_type_name(context, info)
+    }
+
+    fn resolve_field_async<'a>(
+        &'a self,
+        info: &'a T::TypeInfo,
+        field_name: &'a str,
+        arguments: &'a Arguments<S>,
+        executor: &'a Executor<T::Context, S>,
+    ) -> BoxFuture<'a, ExecutionResult<S>> {
+        (**self).resolve_field_async(info, field_name, arguments, executor)
+    }
+
+    fn resolve_into_type_async<'a>(
+        &'a self,
+        info: &'a T::TypeInfo,
+        type_name: &str,
+        selection_set: Option<&'a [Selection<'a, S>]>,
+        executor: &'a Executor<'a, 'a, T::Context, S>,
+    ) -> BoxFuture<'a, ExecutionResult<S>> {
+        (**self).resolve_into_type_async(info, type_name, selection_set, executor)
+    }
+}
+
+type DynSelectionSetTarget<'a, S, CtxT, TI> = dyn SelectionSetTarget<S, CtxT, TI> + 'a;
+
+/// Type-erases `instance` and resolves `selection_set` on it.
+fn resolve_selection_set_into_async_ok<'a, 'e, T, S>(
     instance: &'a T,
     info: &'a T::TypeInfo,
     selection_set: &'e [Selection<'e, S>],
     executor: &'e Executor<'e, 'e, T::Context, S>,
-) -> BoxFuture<'a, Value<S>>
+) -> BoxFuture<'a, ExecutionResult<S>>
 where
     T: GraphQLValueAsync<S> + ?Sized,
     T::TypeInfo: Sync,
     T::Context: Sync,
     S: ScalarValue + Send + Sync,
     'e: 'a,
+{
+    resolve_erased_selection_set_into_async_ok(Box::new(instance), info, selection_set, executor)
+}
+
+fn resolve_erased_selection_set_into_async_ok<'a, S, CtxT, TI>(
+    instance: Box<DynSelectionSetTarget<'a, S, CtxT, TI>>,
+    info: &'a TI,
+    selection_set: &'a [Selection<'a, S>],
+    executor: &'a Executor<'a, 'a, CtxT, S>,
+) -> BoxFuture<'a, ExecutionResult<S>>
+where
+    TI: Sync,
+    CtxT: Sync,
+    S: ScalarValue + Send + Sync,
+{
+    Box::pin(async move {
+        Ok(resolve_selection_set_into_async_recursive(&*instance, info, selection_set, executor)
+            .await)
+    })
+}
+
+// Wrapper function around resolve_selection_set_into_async_recursive.
+// This wrapper is necessary because async fns can not be recursive.
+fn resolve_selection_set_into_async<'a, S, CtxT, TI>(
+    instance: &'a DynSelectionSetTarget<'a, S, CtxT, TI>,
+    info: &'a TI,
+    selection_set: &'a [Selection<'a, S>],
+    executor: &'a Executor<'a, 'a, CtxT, S>,
+) -> BoxFuture<'a, Value<S>>
+where
+    TI: Sync,
+    CtxT: Sync,
+    S: ScalarValue + Send + Sync,
 {
     Box::pin(resolve_selection_set_into_async_recursive(
         instance,
@@ -172,16 +271,15 @@ enum AsyncValue<S> {
     Nested(Value<S>),
 }
 
-pub(crate) async fn resolve_selection_set_into_async_recursive<'a, T, S>(
-    instance: &'a T,
-    info: &'a T::TypeInfo,
+async fn resolve_selection_set_into_async_recursive<'a, S, CtxT, TI>(
+    instance: &'a DynSelectionSetTarget<'a, S, CtxT, TI>,
+    info: &'a TI,
     selection_set: &'a [Selection<'a, S>],
-    executor: &'a Executor<'a, 'a, T::Context, S>,
+    executor: &'a Executor<'a, 'a, CtxT, S>,
 ) -> Value<S>
 where
-    T: GraphQLValueAsync<S> + ?Sized,
-    T::TypeInfo: Sync,
-    T::Context: Sync,
+    TI: Sync,
+    CtxT: Sync,
     S: ScalarValue + Send + Sync,
 {
     #[enum_derive(Future)]
