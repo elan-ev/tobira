@@ -12,7 +12,6 @@ RUN npm i
 
 COPY frontend .
 RUN npm ci
-RUN npx relay-compiler
 RUN npm run build:release
 
 

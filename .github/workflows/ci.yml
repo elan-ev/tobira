@@ -59,9 +59,6 @@ jobs:
     - name: Installing frontend dependencies (npm ci)
       working-directory: frontend
       run: npm ci
-    - name: Generate GraphQL query types
-      working-directory: frontend
-      run: npx relay-compiler
     - name: Build frontend
       working-directory: frontend
       run: npm run ${{ env.ci_frontend_build }}

@@ -17,7 +17,6 @@ fi
 # Build frontend
 cd frontend || exit 1
 npm ci
-npx relay-compiler
 npm run build:release
 
 # Build backend.
