@@ -167,6 +167,7 @@ video:
   singular: Video
   plural: Video
   count: Conteggio dei video # verify
+  page: Pagina video # verify
   video-page: 'Pagina video: “{{video}}”'
   video-player: Videolettore
   duration: Durata
@@ -189,10 +190,13 @@ video:
   live: In diretta
   upcoming: Prossimamente
   ended: Terminato
+  ended-at: Terminato {{datetime}} # verify
+  ending: Fine # verify
   license: Licenza
   source: Fonte
   stream-ended: Questo stream è terminato.
   stream-not-started-yet: Questo stream non è ancora iniziato.
+  created: Creato # verify
   started: Iniziato
   started-when: Iniziato {{datetime}}
   starts: Inizio
@@ -203,6 +207,7 @@ video:
   caption: Sottotitoli
   download:
     title: Download
+    expiration-note: I link per il download sono validi solo per un breve periodo # verify
     presenter: Video (relatore/relatrice)
     slides: Video (presentazione)
   extra-buttons: Ulteriori azioni video
@@ -266,6 +271,21 @@ share:
   set-time: 'Iniziare da:'
   set-time-label: 'Imposta l''ora di inizio del video. Ora attuale: {{time}}.'
   set-time-unit: Imposta {{unit}}
+
+bookmark:
+  main-label: Segnalibri # verify
+  add: Aggiungere ai segnalibri # verify
+  remove: Rimuovere dai segnalibri # verify
+  manage: Gestire i segnalibri # verify
+  show-bookmarks: Mostra i segnalibri # verify
+  no-bookmarks-yet: Non ci sono ancora segnalibri. # verify
+  failed-to-add: Impossibile aggiungere il segnalibro # verify
+  failed-to-remove: Impossibile rimuovere il segnalibro # verify
+  inaccessible: Non accessibile (autorizzazione di lettura mancante) # verify
+  feed-title: Ultimi video # verify
+  feed-description: Video di tutte le serie e le playlist nei segnalibri. # verify
+  show-all: Mostra tutti # verify
+  show-fewer: Mostra di meno # verify
 
 video-list-block:
   upcoming-live-streams: Prossimi live stream ({{count}})
@@ -348,6 +368,7 @@ upload:
   specified-series-not-found: Serie specificata non trovata.
   missing-series-write-permission: Non hai l'autorizzazione a caricare in questa serie.
   select-files: Seleziona file
+  upload-another: Caricare un altro video # verify
   too-many-files: >
     Sono stati selezionati troppi file. Attualmente è supportato solo un singolo
     file.
@@ -378,6 +399,7 @@ upload:
   errors:
     failed-to-upload: Impossibile caricare il video.
     opencast-server-error: Errore del server Opencast (risposta inattesa).
+    too-large: Il file video è troppo grande. # verify
     opencast-unreachable: 'Errore di rete: Impossibile raggiungere Opencast.'
     jwt-invalid: >
       Errore interno di autenticazione incrociata: Opencast non ha autorizzato
@@ -541,8 +563,9 @@ manage:
     details:
       delete: Cancellare il video
       confirm-delete: Cancellare il video?
-      # delete-from-db: > # Todo.
-      #  This will trigger a new delete request in Opencast. The video will be removed here regardless of that request's success.
+      delete-from-db: > # verify
+        Verrà inviata a Opencast una nuova richiesta di cancellazione. Il video
+        verrà rimosso da qui indipendentemente dall'esito della richiesta.
       open-in-editor: Aprire nell'editor video
       referencing-pages-explanation: 'Questo video è citato nelle pagine seguenti:'
       no-referencing-pages: Nessuna pagina fa riferimento a questo video.
@@ -608,6 +631,8 @@ manage:
     no-of-videos_one: '{{count}} video'
     no-of-videos_other: '{{count}} video'
     entries: Voci # verify
+    no-of-entries_one: '{{count}} voce' # verify
+    no-of-entries_other: '{{count}} voci' # verify
     removing-disabled: La rimozione dei video è disabilitata.
     edit:
       add-video: Aggiungere video
@@ -673,19 +698,22 @@ manage:
       created: Creato
       updated: Aggiornato
       unknown: Ordinamento sconosciuto # check
-    # sync: Todo.
-    #  failed: Synchronization failed
-    #  failed-maybe: Sync possibly failed
-    #  pending: Synchronization pending.
-    #  tooltip:
-    #    failed: >
-    #      This entry was created {{time}} but still hasn't been synchronized, so processing might have failed.
-    #    pending: >
-    #      Synchronization of this entry is pending. The list will be updated upon success. You might need to reload the page.
     no-series-title: Titolo mancante
     no-entries-found: Nessuna voce trovata.
     missing-date: Sconosciuto
     updated: Ultimo aggiornamento
+    sync:
+      failed: Sincronizzazione non riuscita. # verify
+      failed-maybe: Sincronizzazione possibilmente non riuscita. # verify
+      pending: Sincronizzazione in attesa. # verify
+      tooltip:
+        failed: > # verify
+          Questa voce è stata creata {{time}} ma non è ancora stata sincronizzata,
+          quindi l'elaborazione potrebbe essere fallita.
+        pending: > # verify
+          La sincronizzazione di questa voce è in attesa. L'elenco verrà
+          aggiornato in caso di successo. Potrebbe essere necessario ricaricare la
+          pagina.
     deletion:
       failed: Cancellazione non riuscita.
       failed-maybe: Cancellazione possibilmente non riuscita.
@@ -826,6 +854,7 @@ manage:
           monospace: Monospace
           link: Link
           quote: Citazione
+          line-break: Interruzione di riga # verify
           code-block: Blocco di codice
           external-image: Immagine esterna
           hr: Separatore
@@ -879,6 +908,11 @@ api-remote-errors:
     no-page-admin-rights: Non è consentito eseguire questa azione.
     cannot-create-user-realm: Non è consentito creare una propria pagina.
     user-realm-already-exists: La pagina personale esiste già.
+    handle-not-valid-as-path: > # verify
+      Il nome utente/identificativo della pagina contiene caratteri non
+      consentiti nei percorsi delle pagine, pertanto non è possibile creare una
+      propria pagina. Contattare un amministratore di sistema per ulteriore
+      assistenza.
   event:
     not-found: 'Azione fallita: video non trovato.'
     not-allowed: Non è permesso eseguire questa azione video.
@@ -895,3 +929,5 @@ api-remote-errors:
     not-found: 'Azione fallita: playlist non trovata' # needs verification
     entry-not-found: 'Azione fallita: voci della playlist non trovata' # needs verification
     not-allowed: Non siete autorizzati a eseguire questa azione sulla playlist. # needs verification
+  acl:
+    assign-not-allowed: Non è consentito concedere questa autorizzazione. # verify

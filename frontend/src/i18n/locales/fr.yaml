@@ -68,7 +68,7 @@ errors:
   internal-server-error: Erreur interne du serveur (un problème est apparu avec le serveur).
   are-you-connected-to-internet: Êtes-vous connecté à Internet ?
   unknown: Erreur inconnue.
-  detailed-error-info: Detailed error information for developers
+  detailed-error-info: Informations détaillées sur l'erreur pour les développeurs # verify
   embedded: Une erreur est apparue dans l'application intégrée.
   login-error:
     title: Échec de la connexion # verify
@@ -171,6 +171,7 @@ video:
   singular: Vidéo
   plural: Vidéos
   count: Nombre de vidéos # verify
+  page: Page vidéo # verify
   video-page: 'Page vidéo: « {{video}} »'
   video-player: Videoplayer
   duration: Durée de lecture
@@ -193,10 +194,13 @@ video:
   live: En direct
   upcoming: À venir
   ended: Terminé
+  ended-at: Terminé {{datetime}} # verify
+  ending: Se termine # verify
   license: Licence
   source: Source
   stream-ended: Cette diffusion est terminée.
   stream-not-started-yet: Cette diffusion n’a pas encore commencé.
+  created: Créé # verify
   started: Démarré
   started-when: Démarré {{datetime}}
   starts: Démarre
@@ -207,6 +211,7 @@ video:
   caption: Sous-titre(s)
   download:
     title: Télécharger
+    expiration-note: Les liens de téléchargement ne sont valables que pour une courte durée # verify
     presenter: Vidéo (Intervenant(s))
     slides: Vidéo (présentation)
   extra-buttons: Actions vidéo supplémentaires
@@ -270,6 +275,21 @@ share:
   set-time: 'Commencer à :'
   set-time-label: 'Définir l''heure de début de la vidéo. Actuellement : {{time}}.'
   set-time-unit: Régler {{unit}}
+
+bookmark:
+  main-label: Favoris # verify
+  add: Ajouter aux favoris # verify
+  remove: Retirer des favoris # verify
+  manage: Gérer les favoris # verify
+  show-bookmarks: Afficher les favoris # verify
+  no-bookmarks-yet: Vous n'avez pas encore de favoris. # verify
+  failed-to-add: Échec de l'ajout aux favoris # verify
+  failed-to-remove: Échec du retrait des favoris # verify
+  inaccessible: Inaccessible (pas d'autorisation de lecture) # verify
+  feed-title: Dernières vidéos # verify
+  feed-description: Vidéos de toutes les séries et playlists de vos favoris. # verify
+  show-all: Tout afficher # verify
+  show-fewer: Afficher moins # verify
 
 video-list-block:
   upcoming-live-streams: Diffusions en direct à venir ({{count}})
@@ -349,6 +369,7 @@ upload:
   specified-series-not-found: La série spécifiée n'a pas été trouvée.
   missing-series-write-permission: Vous n’avez pas l’autorisation d’importer dans la série indiquée.
   select-files: Sélectionner un fichier
+  upload-another: Importer une autre vidéo # verify
   too-many-files: >
     Vous avez sélectionné trop de fichiers. Actuellement, seul un fichier unique
     est supporté.
@@ -379,6 +400,7 @@ upload:
   errors:
     failed-to-upload: Échec de l’importation.
     opencast-server-error: Erreur du serveur Opencast (réponse inattendue).
+    too-large: Le fichier vidéo est trop volumineux. # verify
     opencast-unreachable: 'Erreur réseau : Impossible de joindre Opencast.'
     jwt-invalid: >
       Erreur d'authentification externe : Opencast n'a pas autorisé le
@@ -480,11 +502,42 @@ player:
     title: Options
     label: Afficher les options
 
+shortcuts:
+  title: Raccourcis clavier # verify
+  sequence-separator: ou # verify
+  general:
+    title: Général # verify
+    show-overview: Afficher cet aperçu # verify
+    close-modal: Fermer la boîte de dialogue # verify
+    tab: Naviguer entre les éléments # verify
+    search: Placer le curseur dans le champ de recherche # verify
+  player:
+    title: Lecteur vidéo # verify
+    play: Lecture/pause # verify
+    mute: Couper/rétablir le son # verify
+    captions: Activer/désactiver les sous-titres # verify
+    fullscreen: Activer/désactiver le mode plein écran # verify
+    rewind: Reculer de {{seconds}} secondes # verify
+    fast-forward: Avancer de {{seconds}} secondes # verify
+    frame-backward: Reculer d'une image # verify
+    frame-forward: Avancer d'une image # verify
+    volume-down: Diminuer le volume # verify
+    volume-up: Augmenter le volume # verify
+    slow-down: Réduire la vitesse de lecture # verify
+    speed-up: Augmenter la vitesse de lecture # verify
+    hide-ui: Masquer/afficher l'interface utilisateur # verify
+  keys:
+    escape: Échap # verify
+    space: Barre d'espace # verify
+    shift: Maj # verify
+    tab: Tab # verify
+
 license:
   all-rights: Tous droits réservés # verify
 
 
 manage:
+  admin-dashboard: Dashboard administrateur # verify
   dashboard:
     title: Dashboard
     studio-title: Enregistrer une vidéo
@@ -499,8 +552,9 @@ manage:
     details:
       delete: Supprimer la vidéo
       confirm-delete: Supprimer la vidéo?
-      # delete-from-db: > # Todo
-      #   This will trigger a new delete request in Opencast. The video will be removed here regardless of that request's success.
+      delete-from-db: > # verify
+        Une nouvelle demande de suppression sera envoyée à Opencast. La vidéo sera
+        supprimée ici, que cette demande aboutisse ou non.
       open-in-editor: Ouvrir dans l'éditeur vidéo
       referencing-pages-explanation: 'Cette vidéo est mentionnée dans les pages suivantes:'
       no-referencing-pages: Cette vidéo n'est mentionnée par aucun site.
@@ -555,20 +609,23 @@ manage:
     table:
       title: Mes playlists # needs verification
       create: Créer une playlist
-      details:
-        title: Détails de la playlist # needs verification
-        delete: Supprimer la playlist # needs verification
-        delete-note: Les vidéos de cette playlist ne seront pas supprimées. # needs verification
-        confirm-delete: Supprimer la playlist? # needs verification
-        referencing-pages-explanation: 'Cette playlist est référencée dans les pages suivantes:' # needs verfification
-        no-referencing-pages: Aucune page ne mentionne cette playlist. # needs verification
-        edit-note: > # needs verification
-          Les vidéos retirées ne sont pas supprimées, mais simplement retirées de la playlist.
+    details:
+      title: Détails de la playlist # needs verification
+      delete: Supprimer la playlist # needs verification
+      delete-note: Les vidéos de cette playlist ne seront pas supprimées. # needs verification
+      confirm-delete: Supprimer la playlist? # needs verification
+      referencing-pages-explanation: 'Cette playlist est référencée dans les pages suivantes:' # needs verfification
+      no-referencing-pages: Aucune page ne mentionne cette playlist. # needs verification
+      edit-note: > # needs verification
+        Les vidéos retirées ne sont pas supprimées, mais simplement retirées de la playlist.
 
   video-list:
     no-content: pas de vidéos
     no-of-videos_one: '{{count}} vidéo' # verify - should be singular and probably lowercase
     no-of-videos_other: '{{count}} vidéos' # verify - should be lowercase
+    entries: Entrées # verify
+    no-of-entries_one: '{{count}} entrée' # verify
+    no-of-entries_other: '{{count}} entrées' # verify
     removing-disabled: La suppression des vidéos est désactivée. # needs verification
     edit:
       add-video: Ajouter une vidéo
@@ -639,15 +696,18 @@ manage:
     no-entries-found: Aucune entrée trouvée.
     missing-date: Inconnu
     updated: Mis à jour le
-    # sync: Todo.
-    #   failed: Synchronization failed
-    #   failed-maybe: Synchronization possibly failed
-    #   pending: Synchronization pending.
-    #   tooltip:
-    #     failed: >
-    #       This entry was created {{time}} but still hasn't been synchronized, so processing might have failed.
-    #     pending: >
-    #       Synchronization of this entry is pending. The list will be updated upon success. You might need to reload the page.
+    sync:
+      failed: Échec de la synchronisation. # verify
+      failed-maybe: La synchronisation a peut-être échoué. # verify
+      pending: La synchronisation est en attente. # verify
+      tooltip:
+        failed: > # verify
+          Cette entrée a été créée {{time}} mais n'a toujours pas été
+          synchronisée, il se peut donc que le traitement ait échoué.
+        pending: > # verify
+          La synchronisation de cette entrée est en attente. La liste sera mise à
+          jour une fois la synchronisation réussie. Il se peut que vous deviez
+          recharger la page.
     deletion:
       failed: Échec de la suppression.
       failed-maybe: La suppression a peut-être échoué.
@@ -774,6 +834,27 @@ manage:
       placeholder: >
         Vous pouvez insérer votre texte ici. Vous pouvez également utiliser la
         fonction Markdown.
+      preview: Aperçu # verify
+      formatting:
+          guide: Guide de mise en forme # verify
+          description: > # verify
+              Vous pouvez utiliser Markdown pour une mise en forme simple. Vous
+              trouverez ci-dessous toutes les fonctionnalités prises en charge.
+              Notez que les images ne peuvent pas être importées ici : vous devez
+              d'abord les mettre en ligne par un autre moyen. Utilisez une ligne
+              vide pour commencer un nouveau paragraphe.
+          result: Résultat # verify
+          italic: Italique # verify
+          bold: Gras # verify
+          monospace: Chasse fixe # verify
+          link: Lien # verify
+          quote: Citation # verify
+          line-break: Saut de ligne # verify
+          code-block: Bloc de code # verify
+          external-image: Image externe # verify
+          hr: Séparateur # verify
+          bullet-points: Liste à puces # verify
+          ordered-list: Liste numérotée # verify
     series:
       invalid: Veuillez sélectionner une série
       findable-series-note: >
@@ -820,6 +901,11 @@ api-remote-errors:
     no-page-admin-rights: Vous n'avez pas l'autorisation d'effectuer cette action.
     cannot-create-user-realm: Vous n'avez pas l'autorisation de créer une page personnelle.
     user-realm-already-exists: Votre page personnelle existe déjà.
+    handle-not-valid-as-path: > # verify
+      Votre nom d'utilisateur/identifiant de page contient des caractères qui ne
+      sont pas autorisés dans les chemins de page. Vous ne pouvez donc pas créer
+      de page personnelle. Contactez un administrateur système pour obtenir de
+      l'aide.
   event:
     not-found: 'Action échouée : la vidéo n''a pas été trouvée.'
     not-allowed: Vous n'avez pas l'autorisation d'effectuer cette action vidéo.
@@ -836,3 +922,5 @@ api-remote-errors:
     not-found: 'Action échouée : la playlist n''a pas été trouvée.' # needs verification
     entry-not-found: 'Action échouée : les entrées de la playlist n''a pas été trouvée.' # needs verification
     not-allowed: Vous n'avez pas l'autorisation d'effectuer cette action de playlist. # needs verification
+  acl:
+    assign-not-allowed: Vous n'êtes pas autorisé(e) à accorder cette autorisation. # verify
