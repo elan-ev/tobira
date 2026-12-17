@@ -6,7 +6,7 @@ import {
     LuBookmark,
 } from "react-icons/lu";
 import { graphql } from "react-relay";
-import { useColorScheme } from "@opencast/appkit";
+import { PlaylistIcon, SeriesIcon, useColorScheme } from "@opencast/appkit";
 
 import { RootLoader } from "../../layout/Root";
 import { makeRoute } from "../../rauta";
@@ -26,8 +26,6 @@ import CONFIG from "../../config";
 import { translatedConfig } from "../../util";
 import { PATH as UploadPath } from "../Upload";
 import { ManageVideosRoute } from "./Video";
-import SeriesIcon from "../../icons/series.svg?react";
-import PlaylistIcon from "../../icons/playlist.svg?react";
 import { ManageSeriesRoute } from "./Series";
 import { CreateSeriesRoute } from "./Series/Create";
 import { ManagePlaylistsRoute } from "./Playlist";

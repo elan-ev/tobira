@@ -9,9 +9,8 @@ import {
     LuArrowUp,
 } from "react-icons/lu";
 import {
-    KeyCombinationContainer, match, ShortcutGroupOverview, SingleKeyContainer,
+    KeyCombinationContainer, match, ShortcutGroupOverview, SingleKeyContainer, TabKeyIcon,
 } from "@opencast/appkit";
-import TabIcon from "@opencast/appkit/dist/icons/tab-key.svg?react";
 
 import { Modal, ModalHandle } from "./Modal";
 import { SKIP_INTERVAL } from "./player/consts";
@@ -159,7 +158,7 @@ const ShortcutKeys: React.FC<{ shortcut: string }> = ({ shortcut }) => {
                 "left": () => <LuArrowLeft />,
                 "right": () => <LuArrowRight />,
                 "shift": () => <>{t("shortcuts.keys.shift")}<LuArrowBigUp /></>,
-                "tab": () => <>{t("shortcuts.keys.tab")}<TabIcon /></>,
+                "tab": () => <>{t("shortcuts.keys.tab")}<TabKeyIcon /></>,
             }) ?? <>{key}</>;
             return <SingleKeyContainer key={i} css={key === "l" ? { fontFamily: "monospace" } : {}}>
                 {child}
