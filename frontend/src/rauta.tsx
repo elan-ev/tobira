@@ -59,6 +59,17 @@ type LinkProps = {
     to: string;
 } & Omit<React.ComponentPropsWithoutRef<"a">, "href">;
 
+/** Props of the `<ActiveRoute>` component. */
+type ActiveRouteProps = {
+    /**
+     * Called after a route has been rendered and committed, i.e. after all
+     * effects of the route's components have run. Called on initial render
+     * and after each navigation. Might be called multiple times for the same
+     * route (e.g. in `StrictMode`).
+     */
+    onRouteRendered?: (url: URL) => void;
+};
+
 /** Props of the `<Router>` component. */
 type RouterProps = {
     initialRoute: RouteMatchInfo;
@@ -98,7 +109,7 @@ export type RouterLib = {
      * Renders the currently matched route. Has to be used somewhere inside of a
      * `<Router>`.
      */
-    ActiveRoute: () => React.JSX.Element;
+    ActiveRoute: (props: ActiveRouteProps) => React.JSX.Element;
 
     /** Provides the required context for `<Link>` and `<ActiveRoute>` components. */
     Router: (props: RouterProps) => React.JSX.Element;
@@ -495,7 +506,7 @@ export const makeRouter = <C extends Config, >(config: C): RouterLib => {
         </Context.Provider>;
     };
 
-    const ActiveRoute = () => {
+    const ActiveRoute = ({ onRouteRendered }: ActiveRouteProps) => {
         const context = React.useContext(Context);
         if (context === null) {
             throw new Error("<ActiveRoute> used without a parent <Router>! That's not allowed.");
@@ -508,6 +519,12 @@ export const makeRouter = <C extends Config, >(config: C): RouterLib => {
                 window.scrollTo(0, scroll);
             }
         }, [context.activeRoute]);
+
+        // Effects of children run before the effects of their parents, so the
+        // route's effects (e.g. setting the document title) have already run.
+        useEffect(() => {
+            onRouteRendered?.(context.activeRoute.route.url);
+        }, [context.activeRoute, onRouteRendered]);
 
         // Don't use `<render />` as JSX. `render` is a new function on every navigation
         // and React would see a new component, causing a rebuild of the whole page.

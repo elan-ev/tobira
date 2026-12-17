@@ -888,6 +888,27 @@
 # Default value: "matomo.php"
 #tracker_url_php = "matomo.php"
 
+# Additional commands pushed to `_paq` when initializing the tracker.
+# Each command is an array with the method name as first element,
+# followed by its arguments. Example:
+#
+# ```
+# setup_commands = [
+#     ["enableLinkTracking"],
+#     ["disableBrowserFeatureDetection"],
+#     ["setCookieDomain", "*.myuni.edu"],
+# ]
+# ```
+#
+# Default value: [["enableLinkTracking"]]
+#setup_commands = [["enableLinkTracking"]]
+
+# Whether to track page views. If enabled, Tobira reports a page view on
+# initial page load and on every navigation within Tobira.
+#
+# Default value: true
+#track_page_views = true
+
 
 [player]
 # Additional Paella plugin configuration (JSON object). This is merged

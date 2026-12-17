@@ -5,8 +5,8 @@ sidebar_position: 11
 # Matomo
 
 To collect statistical data about Tobira usage, you can use [Matomo](https://matomo.org/).
-Tobira's Matomo integration is still very basic and currently only allows you to configure the Paella player to send events.
-Tobira itself does not yet send any data.
+If configured, Tobira loads the Matomo tracking code and reports page views.
+Additionally, you can configure the Paella player to send player events.
 
 ## Privacy, GDPR and consent
 
@@ -16,8 +16,12 @@ There are two resources on this topic by Matomo:
 - [How to not process any personally identifiable information (PII) with Matomo, and what it means for you](https://matomo.org/blog/2018/04/how-to-not-process-any-personal-data-with-matomo-and-what-it-means-for-you/)
 
 The best way to comply with the law is to make sure the data you collect is no "personal data"/"personally identifiable information".
+Some relevant settings can be configured in Tobira via `setup_commands` (see below), e.g. `disableCookies`.
+Others are configured in Matomo itself, e.g. IP anonymization or data retention.
+
 If you must, you can instead comply with the law by asking for the user's consent.
-To do that, check the `general.initial_consent` value in configuration file.
+Note however, that Tobira's `general.initial_consent` is not yet connected to Matomo.
+While users cannot use Tobira before agreeing, the Matomo script is still loaded and the page view of the page they land on is still reported before they agree.
 
 
 ## Configuration
@@ -30,8 +34,37 @@ server = "https://matomo.my-university.edu/matomo/"
 site_id = "1"
 ```
 
-This alone won't make anything interesting happen though, as Tobira itself does not yet send any events to Matomo itself.
-In order to get anything out of this, you have to configure Paella to do so.
+With that, Tobira tracks:
+- **Page views**: on initial page load and on every navigation within Tobira.
+  The `t` query parameter (video start time) is removed from reported URLs.
+  You can disable this with `track_page_views = false`.
+- **Outlinks and downloads**: clicks on links leaving Tobira or pointing to downloadable files (e.g. video downloads).
+  This is Matomo's "link tracking", enabled via the default value of `setup_commands`.
+  Video downloads are only tracked if `auth.auth_static_files` is disabled (it's enabled by default).
+
+### Additional tracker settings
+
+To configure the Matomo tracker further, you can specify `setup_commands`.
+Each command is an array with the method name as the first element, followed by its arguments.
+These are pushed to `_paq` before the Matomo script is loaded.
+See [Matomo's JavaScript tracking API reference](https://developer.matomo.org/api-reference/tracking-javascript) for all available methods.
+
+```toml
+[matomo]
+setup_commands = [
+    ["enableLinkTracking"],
+    ["disableCookies"],
+    ["disableBrowserFeatureDetection"],
+]
+```
+
+Setting `setup_commands` overrides the default value `[["enableLinkTracking"]]`, so you have to include it explicitly if you want to keep link tracking.
+Only values expressible in TOML can be used as arguments, i.e. no JavaScript functions or `null`.
+
+
+## Paella player events
+
+In order to track events in the video player (e.g. play or pause), you have to configure Paella to send them.
 
 ```toml
 [player]
