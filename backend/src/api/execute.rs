@@ -1,4 +1,4 @@
-use juniper::{graphql_value, http::{GraphQLRequest, GraphQLResponse}, GraphQLError};
+use juniper::{http::{GraphQLRequest, GraphQLResponse}, GraphQLError};
 use std::fmt;
 
 use crate::prelude::*;
@@ -115,7 +115,9 @@ pub(crate) async fn execute(
                 let filtered = user.clone().into_iter()
                     .filter(|(k, _)| allowed_fields.contains(&k.as_str()))
                     .collect::<juniper::Object<juniper::DefaultScalarValue>>();
-                data = graphql_value!({ "currentUser": filtered });
+                data = juniper::Value::object(
+                    [("currentUser", juniper::Value::object(filtered))].into_iter().collect(),
+                );
             }
 
             GraphQLResponse::from_result(Ok((data, errors)))
