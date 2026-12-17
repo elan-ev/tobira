@@ -5,6 +5,7 @@ import { match, useUnloadBlocker } from "@opencast/appkit";
 import { Link, useRouter } from "../router";
 import CONFIG from "../config";
 import { LoginRoute, REDIRECT_STORAGE_KEY } from "./Login";
+import { LoginErrorRoute } from "./LoginError";
 import { AclArray } from "./Upload";
 import { RealmOrder } from "../layout/__generated__/NavigationData.graphql";
 import { NoteWithTooltip } from "../ui";
@@ -115,8 +116,13 @@ export const LoginLink: React.FC<LoginLinkProps> = ({ className, children }) => 
     <Link
         to={CONFIG.auth.loginLink ?? LoginRoute.url}
         onClick={() => {
-            // Store a redirect link in session storage.
-            window.sessionStorage.setItem(REDIRECT_STORAGE_KEY, window.location.href);
+            // Store a redirect link in session storage. Except on the login
+            // error page: returning there after a successful login would
+            // show "login failed" to a logged in user.
+            const target = window.location.pathname === LoginErrorRoute.url
+                ? "/"
+                : window.location.href;
+            window.sessionStorage.setItem(REDIRECT_STORAGE_KEY, target);
         }}
         htmlLink={!!CONFIG.auth.loginLink}
         {...{ className }}
