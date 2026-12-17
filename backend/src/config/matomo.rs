@@ -20,6 +20,20 @@ pub(crate) struct MatomoConfig {
     /// Filename for the Matomo PHP endpoint.
     #[config(default = "matomo.php")]
     pub(crate) tracker_url_php: String,
+
+    /// Additional commands pushed to `_paq` when initializing the tracker.
+    /// Each command is an array with the method name as first element,
+    /// followed by its arguments. Example:
+    ///
+    /// ```
+    /// setup_commands = [
+    ///     ["enableLinkTracking"],
+    ///     ["disableBrowserFeatureDetection"],
+    ///     ["setCookieDomain", "*.myuni.edu"],
+    /// ]
+    /// ```
+    #[config(default = [["enableLinkTracking"]], validate = validate_setup_commands)]
+    pub(crate) setup_commands: Vec<Vec<serde_json::Value>>,
 }
 
 impl MatomoConfig {
@@ -30,12 +44,13 @@ impl MatomoConfig {
             return None;
         };
 
+        let setup_commands = self.setup_commands.iter()
+            .map(|cmd| format!("\n            _paq.push({});", serde_json::Value::from(cmd.clone())))
+            .collect::<String>();
+
         let out = format!(r#"
             // Matomo tracking code
-            var _paq = window._paq = window._paq || [];
-            /* tracker methods like "setCustomDimension" should be called before "trackPageView" */
-            _paq.push(['trackPageView']);
-            _paq.push(['enableLinkTracking']);
+            var _paq = window._paq = window._paq || [];{setup_commands}
             (function() {{
               var u="{server}";
               _paq.push(['setTrackerUrl', u+'{php}']);
@@ -51,4 +66,16 @@ impl MatomoConfig {
         // Fix indentation, super duper important.
         Some(out.replace("\n            ", "\n      "))
     }
+}
+
+fn validate_setup_commands(commands: &Vec<Vec<serde_json::Value>>) -> Result<(), String> {
+    for cmd in commands {
+        if !cmd.first().is_some_and(|m| m.is_string()) {
+            return Err(format!(
+                "invalid command {}: first element must be the method name (a string)",
+                serde_json::Value::from(cmd.clone()),
+            ));
+        }
+    }
+    Ok(())
 }

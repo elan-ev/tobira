@@ -866,6 +866,21 @@
 # Default value: "matomo.php"
 #tracker_url_php = "matomo.php"
 
+# Additional commands pushed to `_paq` when initializing the tracker.
+# Each command is an array with the method name as first element,
+# followed by its arguments. Example:
+#
+# ```
+# setup_commands = [
+#     ["enableLinkTracking"],
+#     ["disableBrowserFeatureDetection"],
+#     ["setCookieDomain", "*.myuni.edu"],
+# ]
+# ```
+#
+# Default value: [["enableLinkTracking"]]
+#setup_commands = [["enableLinkTracking"]]
+
 
 [player]
 # Additional Paella plugin configuration (JSON object). This is merged
