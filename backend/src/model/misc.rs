@@ -1,4 +1,4 @@
-use juniper::{GraphQLScalar, InputValue, ScalarValue};
+use juniper::GraphQLScalar;
 
 
 /// A byte range, encoded as two hex numbers separated by `-`.
@@ -10,11 +10,11 @@ pub struct ByteSpan {
 }
 
 impl ByteSpan {
-    fn to_output<S: ScalarValue>(&self) -> juniper::Value<S> {
-        juniper::Value::scalar(format!("{:x}-{:x}", self.start, self.len))
+    fn to_output(&self) -> String {
+        format!("{:x}-{:x}", self.start, self.len)
     }
 
-    fn from_input<S: ScalarValue>(_input: &InputValue<S>) -> Result<Self, String> {
+    fn from_input(_input: &str) -> Result<Self, String> {
         unimplemented!("not used right now")
     }
 }
