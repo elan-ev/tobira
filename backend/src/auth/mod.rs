@@ -24,11 +24,13 @@ mod cache;
 mod config;
 mod enrich;
 mod handlers;
+pub mod lti;
 mod mapping;
 pub mod oidc;
 mod opencast;
 mod session_id;
 mod jwt;
+mod token;
 mod user;
 
 use self::{
@@ -530,6 +532,31 @@ pub(crate) fn callback_bad_gateway() -> Response {
         .unwrap()
 }
 
+/// Redirects the user to `/~auth/error`, a frontend route showing an error
+/// message. Used when a login that sent the user away from Tobira (e.g. to an
+/// IdP) fails.
+///
+/// `error` is our own error code, deciding what message is shown: the frontend
+/// only ever looks at that. `idp_params` are parameters the IdP sent us: they
+/// are passed on with their names prefixed by `idp.` and are only shown as
+/// details for developers.
+fn redirect_to_login_error_page(
+    error: &str,
+    idp_params: impl IntoIterator<Item = (impl AsRef<str>, impl AsRef<str>)>,
+) -> Response {
+    let mut query = form_urlencoded::Serializer::new(String::new());
+    query.append_pair("error", error);
+    for (name, value) in idp_params {
+        query.append_pair(&format!("idp.{}", name.as_ref()), value.as_ref());
+    }
+
+    Response::builder()
+        .status(StatusCode::FOUND)
+        .header(hyper::header::LOCATION, format!("/~auth/error?{}", query.finish()))
+        .body(ByteBody::empty())
+        .unwrap()
+}
+
 fn all_cookies_of(headers: &HeaderMap) -> impl Iterator<Item = Cookie<'_>> {
     headers.get_all(hyper::header::COOKIE)
         .into_iter()
@@ -569,6 +596,27 @@ pub(crate) enum ResolveUserError {
 
     /// An enricher failed, e.g. because it could not reach its data source.
     EnricherFailed(anyhow::Error),
+}
+
+impl ResolveUserError {
+    /// Logs this error with a level fitting its kind, and returns the code
+    /// for the login error page. `action` says what failed, e.g. "OIDC login".
+    fn log(&self, action: &str) -> &'static str {
+        match self {
+            Self::Mapping(_) => {
+                warn!("{action} failed: {self}");
+                "mapping_failed"
+            }
+            Self::UnknownToEnricher => {
+                debug!("{action} failed: {self}");
+                "unknown_user"
+            }
+            Self::EnricherFailed(_) => {
+                error!("{action} failed: {self}");
+                "enrich_failed"
+            }
+        }
+    }
 }
 
 impl fmt::Display for ResolveUserError {

@@ -8,6 +8,7 @@ Tobira is very flexible when it comes to user authentication.
 Thus, it works with basically any authentication system you might want to use.
 However, this comes at the cost of more work for the person setting up Tobira.
 Apart from Opencast itself and [OpenID Connect](./user/oidc), there are no out-of-the-box solutions for LDAP, Shibboleth, or anything else.
+Additionally, users can be logged in when coming from an LMS via [LTI 1.3](./user/lti).
 
 :::tip
 Just getting started with Tobira? To be able to log into Tobira with Opencast users, use this configuration:

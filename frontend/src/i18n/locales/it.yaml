@@ -67,13 +67,13 @@ errors:
   unknown: Errore sconosciuto.
   detailed-error-info: Informazioni dettagliate sugli errori per gli sviluppatori
   embedded: Si è verificato un errore nell'applicazione incorporata.
-  oidc-error:
-    title: Login non riuscito (OIDC) # verify
+  login-error:
+    title: Login non riuscito # verify
     access-denied: > # verify
       <strong>Login non riuscito</strong>: l'autenticazione esterna è stata
       negata.
     internal-error: > # verify
-      <strong>Login non riuscito</strong>: si è verificato un errore OIDC
+      <strong>Login non riuscito</strong>: si è verificato un errore
       interno. Molto probabilmente non è colpa Sua. Può riprovare più tardi o
       contattare un amministratore di sistema.
     temporarily-unavailable: > # verify
@@ -91,6 +91,15 @@ errors:
       <strong>Login non riuscito</strong>: l'autenticazione è riuscita, ma non
       è stato possibile recuperare le informazioni relative al Suo account.
       Riprovi più tardi.
+    invalid-state: > # verify
+      <strong>Login non riuscito</strong>: non è stato possibile completare il
+      login. Riprovi partendo dalla pagina da cui proviene. Se il problema
+      persiste, si assicuri che il Suo browser consenta i cookie per questo
+      sito.
+    unknown-lms: > # verify
+      <strong>Login non riuscito</strong>: il sistema da cui proviene non è
+      configurato per questo portale video. Contatti un amministratore di
+      sistema.
 
 not-found:
   page-not-found: Pagina non trovata

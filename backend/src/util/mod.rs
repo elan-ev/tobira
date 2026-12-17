@@ -1,11 +1,13 @@
 use base64::Engine as _;
 use bytes::Bytes;
 use http_body_util::BodyExt;
+use hyper::{body::Incoming, header};
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::client::legacy::{connect::HttpConnector, Client};
 use hyperlocal::UnixConnector;
 use rand::CryptoRng;
-use secrecy::{SecretBox, SecretString};
+use secrecy::{ExposeSecret, SecretBox, SecretString};
+use serde::Deserialize;
 
 use crate::{http::Response, prelude::*};
 
@@ -70,6 +72,26 @@ pub(crate) fn gen_random_bytes_crypto<const N: usize>() -> SecretBox<[u8; N]> {
     }
 
     SecretBox::new(Box::new(imp(rand::rng())))
+}
+
+/// Returns `N` random bytes (from a cryptographically secure RNG), encoded as
+/// base64url. Useful for tokens that are sent around as text.
+pub(crate) fn random_token<const N: usize>() -> String {
+    base64url(gen_random_bytes_crypto::<N>().expose_secret())
+}
+
+/// Encodes the input as base64url without padding.
+pub(crate) fn base64url(input: impl AsRef<[u8]>) -> String {
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(input)
+}
+
+/// Builds a query string.
+pub(crate) fn query_params(
+    iter: impl IntoIterator<Item = (impl AsRef<str>, impl AsRef<str>)>,
+) -> String {
+    let mut params = form_urlencoded::Serializer::new(String::new());
+    params.extend_pairs(iter);
+    params.finish()
 }
 
 pub(crate) type HttpsClient<B> = Client<HttpsConnector<HttpConnector>, B>;
@@ -148,6 +170,43 @@ where
         .context("failed to download HTTP body")?
         .to_bytes()
         .pipe(Ok)
+}
+
+/// Downloads and deserializes a JSON body from the `response`.
+pub(crate) async fn download_json<T: for<'a> Deserialize<'a>>(
+    response: hyper::Response<Incoming>,
+) -> Result<(hyper::http::response::Parts, T)> {
+    // The header can contain parameters, e.g. `application/json; charset=UTF-8`.
+    let is_json = response.headers().get(header::CONTENT_TYPE)
+        .and_then(|h| h.to_str().ok())
+        .and_then(|h| h.split(';').next())
+        .is_some_and(|mime| mime.trim().eq_ignore_ascii_case("application/json"));
+    if !is_json {
+        bail!("response Content-Type is not 'application/json'");
+    }
+
+    let (parts, body) = response.into_parts();
+    let body = download_body(body).await?;
+
+    let log_body = || {
+        if tracing::event_enabled!(tracing::Level::TRACE) {
+            match serde_json::from_slice::<serde_json::Value>(&body) {
+                Ok(json) => trace!("Body: {json:#?}"),
+                Err(_) => trace!("Body: {:?}", String::from_utf8_lossy(&body)),
+            }
+        }
+    };
+
+    if !parts.status.is_success() {
+        log_body();
+        bail!("non 2xx status returned: {}", parts.status);
+    }
+
+    let body = serde_json::from_slice::<T>(&body)
+        .context("failed to deserialize JSON")
+        .inspect_err(|_| log_body())?;
+
+    Ok((parts, body))
 }
 
 /// Returns the value of the `Authorization` header for HTTP Basic auth with

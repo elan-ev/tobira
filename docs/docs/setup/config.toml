@@ -485,6 +485,28 @@
 #enrich = {  }
 
 
+[auth.src.lti]
+# LMS platforms (e.g. Moodle) that can use Tobira as a tool via LTI 1.3:
+# one entry per registration of Tobira in an LMS. LTI is disabled if
+# this list is empty. Requires `auth.source = "tobira-session"`. See the
+# LTI documentation for a description of all fields. Example:
+#
+#     [[auth.src.lti.platforms]]
+#     issuer = "https://moodle.my-uni.edu"
+#     client_id = "AbCd1234"
+#     auth_login_url = "https://moodle.my-uni.edu/mod/lti/auth.php"
+#     keyset_url = "https://moodle.my-uni.edu/mod/lti/certs.php"
+#     enrich.opencast = "required"
+#     mapping.username = 'lti.custom.username'
+#     mapping.display_name = 'claims.name'
+#     mapping.email = 'claims.?email'
+#     mapping.user_role = 'opencast.user_role'
+#     mapping.roles = 'opencast.roles'
+#
+# Default value: []
+#platforms = []
+
+
 # JWT configuration. See documentation for more information.
 [auth.jwt]
 # Signing algorithm for JWTs.
