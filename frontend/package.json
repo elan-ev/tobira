@@ -74,7 +74,7 @@
     "relay-compiler": "^21.0.1",
     "schema-dts": "^2.1.0",
     "typescript": "^5.9.3",
-    "vite": "^8.3.0",
+    "vite": "^8.4.4",
     "vite-plugin-relay": "^2.1.0",
     "wait-port": "^1.1.0",
     "yaml": "^2.9.1"
