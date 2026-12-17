@@ -8,6 +8,15 @@ declare global {
     }
 }
 
+/**
+ * Query parameters that are removed from URLs reported to Matomo, as they
+ * don't change which page is shown and would only fragment the statistics.
+ */
+const EXCLUDED_QUERY_PARAMS = [
+    // Start time of the video
+    "t",
+];
+
 let lastUrl: string | null = null;
 
 /**
@@ -20,19 +29,31 @@ let lastUrl: string | null = null;
  * current page.
  */
 export const trackNavigation = (url: URL) => {
-    // The check for duplicates is mainly for `StrictMode`.
     const paq = window._paq;
-    if (!paq || url.href === lastUrl) {
+    if (!paq) {
+        return;
+    }
+
+    const reportedUrl = new URL(url);
+    for (const param of EXCLUDED_QUERY_PARAMS) {
+        // Only modify `searchParams` if necessary, as that re-encodes the query.
+        if (reportedUrl.searchParams.has(param)) {
+            reportedUrl.searchParams.delete(param);
+        }
+    }
+
+    // The check for duplicates is mainly for `StrictMode`.
+    if (reportedUrl.href === lastUrl) {
         return;
     }
 
     if (lastUrl !== null) {
         paq.push(["setReferrerUrl", lastUrl]);
     }
-    paq.push(["setCustomUrl", url.href]);
+    paq.push(["setCustomUrl", reportedUrl.href]);
     paq.push(["setDocumentTitle", document.title]);
     if (CONFIG.matomo.trackPageViews) {
         paq.push(["trackPageView"]);
     }
-    lastUrl = url.href;
+    lastUrl = reportedUrl.href;
 };
