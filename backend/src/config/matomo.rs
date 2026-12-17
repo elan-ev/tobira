@@ -34,9 +34,19 @@ pub(crate) struct MatomoConfig {
     /// ```
     #[config(default = [["enableLinkTracking"]], validate = validate_setup_commands)]
     pub(crate) setup_commands: Vec<Vec<serde_json::Value>>,
+
+    /// Whether to track page views. If enabled, Tobira reports a page view on
+    /// initial page load and on every navigation within Tobira.
+    #[config(default = true)]
+    pub(crate) track_page_views: bool,
 }
 
 impl MatomoConfig {
+    /// Whether the frontend should report page views to Matomo.
+    pub(crate) fn page_view_tracking_enabled(&self) -> bool {
+        self.server.is_some() && self.site_id.is_some() && self.track_page_views
+    }
+
     /// Returns the JS code for initializing the Matomo tracking or `None` if
     /// Matomo is not configured.
     pub(crate) fn js_code(&self) -> Option<String> {

@@ -22,6 +22,7 @@ import { COLORS } from "./color";
 import { InitialConsent } from "./ui/InitialConsent";
 import { InitialLoading } from "./layout/Root";
 import { NotificationProvider } from "./ui/NotificationContext";
+import { trackNavigation } from "./util/matomo";
 import { DevConfig } from "./DevConfig";
 import { PlayerGroupProvider } from "./ui/player/PlayerGroupContext";
 
@@ -48,7 +49,9 @@ export const App: React.FC<Props> = ({ initialRoute, consentGiven }) => (
                                                     <LoadingIndicator />
                                                     <InitialConsent {...{ consentGiven }} />
                                                     <Suspense fallback={<InitialLoading />}>
-                                                        <ActiveRoute />
+                                                        <ActiveRoute
+                                                            onRouteRendered={trackNavigation}
+                                                        />
                                                     </Suspense>
                                                 </NotificationProvider>
                                             </PlayerGroupProvider>

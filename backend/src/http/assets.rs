@@ -396,6 +396,9 @@ fn frontend_config(config: &Config) -> serde_json::Value {
         "footerMarkdown": config.general.footer_markdown,
         "metadataLabels": config.general.metadata,
         "paellaPluginConfig": config.player.paella_plugin_config,
+        "matomo": {
+            "trackPageViews": config.matomo.page_view_tracking_enabled(),
+        },
         "paellaSettingsIcon": PAELLA_SETTINGS_ICON,
         "paellaThemeJson": PAELLA_THEME_JSON,
         "opencast": {

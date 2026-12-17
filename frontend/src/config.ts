@@ -48,6 +48,7 @@ type Config = {
     upload: UploadConfig;
     paellaPluginConfig: object;
     sync: SyncConfig;
+    matomo: MatomoConfig;
 };
 
 type FooterLink = "about" | "graphiql" | {
@@ -113,6 +114,10 @@ type UploadConfig = {
 
 type SyncConfig = {
     pollPeriod: number;
+};
+
+type MatomoConfig = {
+    trackPageViews: boolean;
 };
 
 type MetadataLabel = "builtin:license" | "builtin:source" | TranslatedString;

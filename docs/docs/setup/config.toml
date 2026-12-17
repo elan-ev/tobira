@@ -881,6 +881,12 @@
 # Default value: [["enableLinkTracking"]]
 #setup_commands = [["enableLinkTracking"]]
 
+# Whether to track page views. If enabled, Tobira reports a page view on
+# initial page load and on every navigation within Tobira.
+#
+# Default value: true
+#track_page_views = true
+
 
 [player]
 # Additional Paella plugin configuration (JSON object). This is merged
