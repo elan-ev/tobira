@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 
+set -e
+
 basedir=$(dirname "$0")
 cd "$basedir"/../.. || exit 1
 

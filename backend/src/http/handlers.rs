@@ -109,7 +109,7 @@ pub(super) async fn handle(req: Request<Incoming>, ctx: Arc<Context>) -> Respons
                 None => response::not_found(),
             }
         }
-        "/~sw.js" | "/~sw.map.js" => {
+        "/~sw.js" | "/~sw.js.map" => {
             register_req!(HttpReqCategory::Assets);
             let without_slash = &path[1..];
             ctx.assets.serve(without_slash).await.unwrap()

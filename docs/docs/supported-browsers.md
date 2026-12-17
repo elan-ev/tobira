@@ -7,7 +7,7 @@ sidebar_position: 4
 
 Tobira officially supports:
 - The latest two versions of Firefox, Chrome, and Edge
-- Safari ≥ 15
+- Safari ≥ 16.4
 
 For Firefox, Chrome and Edge, it is very likely that versions a lot older than the latest two also work with Tobira flawlessly.
 We just don't officially promise it.
